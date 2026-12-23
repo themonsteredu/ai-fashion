@@ -97,3 +97,22 @@ body.preview-on #cam-wrap, body.preview-on #cambg-tabs { display: none; }
   .preview-info p + p { font-size: 13px; margin-top: 3px; }
   .preview-info button { margin-top: 6px; min-height: 38px; padding: 7px 12px; font-size: 13px; }
 }
+
+/* Shared expo library */
+.saved-avatar { border-radius: 12px; overflow: hidden; }
+.saved-avatar-use { text-align: left; align-items: stretch; }
+.saved-avatar-use img, .saved-avatar-vrm { border-radius: 7px; background: #f1f4f8; }
+.saved-avatar-vrm { display: grid; place-items: center; width: 100%; height: 180px; color: #284bb5; font-size: 28px; font-weight: 700; }
+.saved-avatar-use:hover { background: #f1f5ff; }
+.saved-avatar-use strong { font-size: 15px; }
+.saved-avatar-actions { gap: 2px 12px; }
+.saved-avatar-actions button { min-height: 44px; }
+#avatar-library-grid:empty { margin-top: 0; }
+@media (max-width: 600px) {
+  .saved-avatar-vrm { height: 145px; }
+  .avatar-library .realify-shell { padding: 16px 12px; }
+  .avatar-library .saved-avatar-use { padding: 8px; }
+  .avatar-library .saved-avatar-actions { padding: 0 6px 6px; gap: 0 9px; }
+  .avatar-library .saved-avatar-use strong { font-size: 14px; }
+  .avatar-library .saved-avatar-actions button { font-size: 13px; }
+}

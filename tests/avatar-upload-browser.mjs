@@ -23,6 +23,8 @@ const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH
 try{
  const page=await browser.newPage({viewport:{width:1366,height:768}}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
+ // Keep the local fallback test isolated from the live expo gallery.
+ await page.route('**/functions/v1/fashion-avatars', route=>route.abort());
  let generateRequests=0;
  await page.route('**/functions/v1/ai-fashion-api**',async route=>{
   const action=new URL(route.request().url()).searchParams.get('action');
@@ -44,7 +46,7 @@ try{
  });
  await page.goto(`http://127.0.0.1:${server.address().port}/`);
  await page.waitForFunction(()=>document.querySelector('#loading').classList.contains('hidden'),{timeout:60000});
- await page.click('#start-avatars');
+ await page.click('#start-explore');
  const [chooser]=await Promise.all([page.waitForEvent('filechooser'),page.click('#btn-upload-direct')]);
  await chooser.setFiles(inputFixture);
  // If the detector genuinely cannot place arms, no silent fabricated joints.
@@ -67,7 +69,6 @@ try{
  assert.equal(generateRequests,0,'direct upload must not make a paid request');
  await page.screenshot({path:resolve(out,'avatar-upload-preview.png')});
  await page.click('#btn-home-3');
- await page.click('#start-avatars');
  await page.click('#btn-saved-avatars');
  const button=page.locator('.saved-avatar-actions button').filter({hasText:'AI 자세 보완'}).first();
  await button.waitFor({state:'visible'});
