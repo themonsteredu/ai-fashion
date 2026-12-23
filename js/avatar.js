@@ -367,7 +367,7 @@ const GLB_MAGIC = 0x46546c67; // 'glTF'
 const GLB_CHUNK_JSON = 0x4e4f534a; // 'JSON'
 
 // 파일 앞부분을 직접 읽어 진짜 VRM인지 확인 (아니면 이유를 정확히 알려 준다)
-function inspectVrmBuffer(buffer, fileName) {
+export function inspectVrmBuffer(buffer, fileName) {
   const name = (fileName || '').toLowerCase();
   if (name.endsWith('.vroid')) throw new VrmFileError('vroid-project');
   if (!buffer || buffer.byteLength < 20) throw new VrmFileError('empty');

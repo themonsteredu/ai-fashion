@@ -170,6 +170,10 @@ export async function convert(file, { purpose = 'convert' } = {}) {
   conversionPurpose = purpose === 'prepare' ? 'prepare' : 'convert';
   $('realify-apply').textContent = conversionPurpose === 'prepare' ? '이 아바타 미리보기' : '이 아바타로 모션 인식';
   $('realify-use-original').textContent = conversionPurpose === 'prepare' ? '원본 그림 미리보기' : '원본으로 모션 인식';
+  if (callbacks.galleryOnly) {
+    $('realify-apply').textContent = '이 아바타 선택';
+    $('realify-use-original').textContent = '원본 선택';
+  }
   original = file; originalUrl = URL.createObjectURL(file);
   $('realify-original').src = originalUrl;
   $('realify-result').hidden = true; $('realify-result').removeAttribute('src');

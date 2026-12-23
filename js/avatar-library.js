@@ -268,6 +268,7 @@ function tile(record) {
     finally { busy = false; }
   };
   const apply = button('', () => run(file => { close(); void handlers.onChoose(file, record.source); }), 'saved-avatar-use');
+  if (handlers.galleryOnly && vrm) apply.disabled = true;
   if (vrm) {
     const badge = document.createElement('span'); badge.className = 'saved-avatar-vrm'; badge.textContent = 'VRM';
     apply.append(badge);
@@ -281,7 +282,8 @@ function tile(record) {
   const caption = document.createElement('span');
   const date = new Date(record.createdAt).toLocaleString('ko-KR', {month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
   caption.textContent = label + ' · ' + (record.remoteId ? '공유' : '이 기기') + ' · ' + date;
-  const callToAction = document.createElement('strong'); callToAction.textContent = '이 아바타로 모션 인식';
+  const callToAction = document.createElement('strong'); callToAction.textContent = handlers.galleryOnly
+    ? (vrm ? '3D 지원 기기에서 사용' : '이 아바타 선택') : '이 아바타로 모션 인식';
   apply.append(caption, callToAction);
   const actions = document.createElement('div'); actions.className = 'saved-avatar-actions';
   if (!record.remoteId) actions.append(button('모두에게 공유', () => shareLocal(true, record)));
