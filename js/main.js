@@ -10,11 +10,11 @@ import * as Puppet from './puppet.js';
 import * as QuizUI from './mathquiz-ui.js';
 import * as PEUI from './pe-ui.js';
 import * as RelayUI from './pe-relay-ui.js';
-import * as RealifyUI from './realify-ui.js?v=expo1';
+import * as RealifyUI from './realify-ui.js?v=expo2';
 import { validateImage } from './realify.js';
 import { VRM_MIME } from './avatar-sharing.js';
 import * as OperatorPin from './operator-pin.js';
-import * as AvatarLibrary from './avatar-library.js?v=expo1';
+import * as AvatarLibrary from './avatar-library.js?v=expo2';
 import { previewPose, previewDescription, cameraErrorMessage } from './auto-motion.js';
 
 const IDLE_RESET_MS = 60 * 1000; // 60초 무조작 시 처음 화면으로
@@ -44,7 +44,7 @@ let selectedPart = 'top';
 let selectedPattern = 'solid';
 let selectedBgId = 'studio';
 let countdownBusy = false;
-let selectedImage = null, stagedImage = null, converting = false;
+let selectedImage = null, stagedImage = null, converting = false, galleryOnly = false;
 let customAvatar = false; // 관람객이 직접 불러온 아바타(.vrm/그림)를 쓰는 중이면 true
 
 // ── 초기화 ──
@@ -59,8 +59,20 @@ async function boot() {
       setStartStatus(`아바타를 준비하고 있어요. ${Math.round(r * 100)}%`);
     });
   } catch (e) {
-    console.error(e);
-    setStartStatus('아바타를 열지 못했어요. 연결을 확인한 뒤 새로고침해 주세요.');
+    // Graphics acceleration can be disabled on school PCs. The image library
+    // and conversion service do not need a WebGL context or the default VRM.
+    console.warn('3D 화면을 열 수 없어 그림 모드로 시작합니다.', e);
+    galleryOnly = true;
+    const still = new Image();
+    still.id = 'still-avatar'; still.alt = ''; still.src = './character.png';
+    $('#stage').replaceChildren(still);
+    bindUI();
+    $('#btn-done').disabled = true;
+    $('#btn-done .step-copy > span').textContent = '3D 그래픽이 켜진 기기에서 모두의 아바타를 열어 주세요.';
+    $('.avatar-steps').disabled = false;
+    $('#btn-saved-avatars').disabled = false;
+    $('#screen-start .sub').textContent = '아바타를 올리고 다른 기기에서도 이어서 써 보세요.';
+    setStartStatus('이 기기에서는 업로드, 실사화, 공유만 가능해요.');
     return;
   }
   Motion.setAvatar(Avatar.state.vrm, Avatar.getSkeletonMeasures());
@@ -537,19 +549,19 @@ function applyBackground(id) {
 function bindUI() {
   OperatorPin.init();
   AvatarLibrary.init({
-    onChoose: chooseSavedAvatar,
+    galleryOnly, onChoose: chooseSavedAvatar,
     onPrepare: image => convertAvatar(image, 'prepare'),
     onConvert: image => convertAvatar(image),
     authorizeDelete: () => OperatorPin.request('저장한 아바타 삭제'),
     isOtherDialogOpen: () => OperatorPin.isOpen(),
   });
   RealifyUI.init({
-    requestSettingsAccess: () => OperatorPin.request('AI 설정'),
+    galleryOnly, requestSettingsAccess: () => OperatorPin.request('AI 설정'),
     isOtherDialogOpen: () => OperatorPin.isOpen(),
     saveResult: (file, settings) => AvatarLibrary.saveAndShare(file, { source: 'generated', ...settings }),
   });
   $('#btn-admin-settings').addEventListener('click', () => MissionUI.openOperator());
-  if (new URLSearchParams(location.search).get('operator') === '1') {
+  if (!galleryOnly && new URLSearchParams(location.search).get('operator') === '1') {
     history.replaceState(null, '', location.pathname);
     queueMicrotask(() => MissionUI.openOperator());
   }
@@ -618,7 +630,10 @@ function bindUI() {
         if (preview) await chooseSavedAvatar(image, 'imported', true);
       } else {
         if (file.size > 50*1024*1024) throw {userMessage:'VRM 파일은 50MB 이하로 올려 주세요.'};
-        await activateVrm(file);
+        if (galleryOnly) {
+          Avatar.inspectVrmBuffer(await file.arrayBuffer(), file.name);
+          showSelection(null, 'vrm');
+        } else await activateVrm(file);
         void AvatarLibrary.saveAndShare(new Blob([file], {type:VRM_MIME}), {source:'vrm'}).catch(() => toast('3D 아바타를 저장하지 못했어요.'));
         if (preview) goPreview();
       }
@@ -646,6 +661,12 @@ function showSelection(image, source, staged = false) {
   stagedImage = staged ? image : null;
   customAvatar = true;
   $('#btn-realify').disabled = !image;
+  if (galleryOnly) {
+    $('#still-avatar').src = image ? preview.src : './character.png';
+    $('.avatar-steps').dataset.step = image && source === 'imported' ? '2' : '1';
+    $('#selected-avatar-status').textContent = source === 'vrm' ? '3D 아바타 선택 완료' : source === 'generated' ? '실사화 완료' : '그림 선택 완료 · 다음은 AI 실사화';
+    return;
+  }
   $('.avatar-steps').dataset.step = staged ? '2' : '3';
   $('#selected-avatar-status').textContent = staged ? '그림 선택 완료 · 다음은 AI 실사화'
     : source === 'vrm' ? '3D 아바타 준비 완료 · 바로 모션 인식'
@@ -677,6 +698,11 @@ async function convertAvatar(image, purpose = 'convert') {
 }
 
 async function chooseSavedAvatar(image, source, preview = false) {
+  if (galleryOnly) {
+    showSelection(source === 'vrm' ? null : image, source);
+    resetIdleTimer();
+    return;
+  }
   const loading = $('#loading'), loadingText = $('#loading-text');
   loading.classList.remove('hidden');
   loadingText.textContent = '아바타 움직임을 준비하는 중…';

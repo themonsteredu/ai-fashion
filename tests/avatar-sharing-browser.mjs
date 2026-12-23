@@ -35,8 +35,15 @@ const origin = 'http://127.0.0.1:' + server.address().port;
 const rows = new Map(), errors = [];
 let conversions = 0, confirmations = 0;
 
-async function device() {
+async function device({ webgl = true } = {}) {
   const context = await browser.newContext({ viewport: { width: 1180, height: 820 }, permissions: ['camera'] });
+  if (!webgl) await context.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function(type, ...args) {
+      if (['webgl2', 'webgl', 'experimental-webgl'].includes(type)) return null;
+      return getContext.call(this, type, ...args);
+    };
+  });
   const page = await context.newPage();
   page.setDefaultTimeout(60_000);
   page.on('pageerror', error => errors.push(error.message));
@@ -201,8 +208,18 @@ try {
   await receiver.locator('.saved-avatar-use').nth(2).waitFor();
   assert.equal(await receiver.locator('.saved-avatar').count(), 3, 'no duplicate gallery copies');
   assert.equal(conversions, 1);
+  // A device without 3D rendering can still contribute artwork and browse
+  // the same gallery. Its motion button should be unavailable.
+  const fallback = await device({ webgl: false });
+  assert.ok(await fallback.locator('#btn-upload').isEnabled());
+  assert.ok(await fallback.locator('#btn-done').isDisabled());
+  assert.equal(await fallback.locator('#avatar-room-code').isVisible(), false);
+  await fallback.click('#btn-saved-avatars');
+  await fallback.locator('#avatar-library[open] .saved-avatar').nth(2).waitFor();
+  assert.equal(await fallback.locator('.saved-avatar').count(), 3);
+  assert.equal(conversions, 1, 'opening the gallery without WebGL must not trigger AI');
   assert.deepEqual(errors, []);
-  console.log('Two devices shared the original and AI result and entered camera mode with one simulated conversion.');
+  console.log('Two devices entered camera mode with one simulated conversion. A third without WebGL opened all three shared avatars.');
 } finally {
   await browser?.close();
   await new Promise(resolve => server.close(resolve));

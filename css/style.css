@@ -1131,3 +1131,11 @@ body.photo-taking #mission-root { visibility: hidden; }
 #mission-root.admin-only .mm-admin-ops { display: none; }
 .mm-admin-only-note { display: none; }
 #mission-root.admin-only .mm-admin-only-note { display: block; }
+
+#still-avatar {
+  position: absolute; top: 14%; right: 4%; height: 75%; width: 36%;
+  object-fit: contain; filter: drop-shadow(0 18px 18px rgba(25,40,70,.12));
+}
+@media (max-width: 700px) and (orientation: portrait) {
+  #still-avatar { top: 54px; right: 0; width: 100%; height: var(--avatar-intro); }
+}
