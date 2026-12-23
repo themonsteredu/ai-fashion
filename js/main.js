@@ -10,9 +10,11 @@ import * as Puppet from './puppet.js';
 import * as QuizUI from './mathquiz-ui.js';
 import * as PEUI from './pe-ui.js';
 import * as RelayUI from './pe-relay-ui.js';
-import * as RealifyUI from './realify-ui.js';
+import * as RealifyUI from './realify-ui.js?v=expo1';
+import { validateImage } from './realify.js';
+import { VRM_MIME } from './avatar-sharing.js';
 import * as OperatorPin from './operator-pin.js';
-import * as AvatarLibrary from './avatar-library.js';
+import * as AvatarLibrary from './avatar-library.js?v=expo1';
 import { previewPose, previewDescription, cameraErrorMessage } from './auto-motion.js';
 
 const IDLE_RESET_MS = 60 * 1000; // 60초 무조작 시 처음 화면으로
@@ -42,6 +44,7 @@ let selectedPart = 'top';
 let selectedPattern = 'solid';
 let selectedBgId = 'studio';
 let countdownBusy = false;
+let selectedImage = null, stagedImage = null, converting = false;
 let customAvatar = false; // 관람객이 직접 불러온 아바타(.vrm/그림)를 쓰는 중이면 true
 
 // ── 초기화 ──
@@ -535,22 +538,24 @@ function bindUI() {
   OperatorPin.init();
   AvatarLibrary.init({
     onChoose: chooseSavedAvatar,
-    onPrepare: prepareSavedAvatar,
+    onPrepare: image => convertAvatar(image, 'prepare'),
+    onConvert: image => convertAvatar(image),
     authorizeDelete: () => OperatorPin.request('저장한 아바타 삭제'),
     isOtherDialogOpen: () => OperatorPin.isOpen(),
   });
   RealifyUI.init({
     requestSettingsAccess: () => OperatorPin.request('AI 설정'),
     isOtherDialogOpen: () => OperatorPin.isOpen(),
-    saveResult: (file, settings) => AvatarLibrary.saveAvatar(file, { source: 'generated', ...settings }),
+    saveResult: (file, settings) => AvatarLibrary.saveAndShare(file, { source: 'generated', ...settings }),
   });
   $('#btn-admin-settings').addEventListener('click', () => MissionUI.openOperator());
   if (new URLSearchParams(location.search).get('operator') === '1') {
     history.replaceState(null, '', location.pathname);
     queueMicrotask(() => MissionUI.openOperator());
   }
-  $('#btn-done').addEventListener('click', () => goMotion('free'));
-  $('#btn-preview').addEventListener('click', goPreview);
+  $('#btn-realify').addEventListener('click', () => { if (selectedImage) void convertAvatar(selectedImage); });
+  $('#btn-done').addEventListener('click', () => stagedImage ? chooseSavedAvatar(stagedImage, 'imported') : goMotion('free'));
+  $('#btn-preview').addEventListener('click', () => stagedImage ? chooseSavedAvatar(stagedImage, 'imported', true) : goPreview());
   $('#btn-preview-from-motion').addEventListener('click', goPreview);
   $('#btn-preview-camera').addEventListener('click', () => goMotion('free'));
   $('#btn-mission').addEventListener('click', () => goMotion('mission'));
@@ -588,59 +593,40 @@ function bindUI() {
     v.removeAttribute('src');
   });
 
-  // 내 아바타(.vrm 또는 그림 .png/.jpg) 불러오기
-  let useImageDirectly = false;
-  $('#btn-upload').addEventListener('click', () => { useImageDirectly = false; $('#vrm-file').click(); });
-  $('#btn-upload-direct').addEventListener('click', () => { useImageDirectly = true; $('#vrm-file').click(); });
-  $('#vrm-file').addEventListener('change', async (e) => {
-    const file = e.target.files && e.target.files[0];
-    const direct = useImageDirectly;
-    useImageDirectly = false;
-    e.target.value = '';
+  // Upload and conversion are separate. Picking a file never incurs an AI charge.
+  let direct = false;
+  $('#btn-upload').addEventListener('click', () => { direct = false; $('#vrm-file').click(); });
+  $('#btn-upload-direct').addEventListener('click', () => { direct = true; $('#vrm-file').click(); });
+  $('#vrm-file').addEventListener('change', async event => {
+    const file = event.target.files?.[0], preview = direct;
+    event.target.value = ''; direct = false;
     if (!file) return;
-    resetIdleTimer(); // 파일 고르는 시간은 무조작으로 치지 않음
-    const loading = $('#loading');
-    const loadingText = $('#loading-text');
-    loading.classList.remove('hidden');
-    loadingText.textContent = '아바타를 불러오는 중…';
+    resetIdleTimer();
+    $('#loading').classList.remove('hidden');
+    $('#loading-text').textContent = '아바타를 확인하고 있어요…';
     try {
       if (await Puppet.isImageFile(file)) {
-        // 업로드 그림 → AI 반실사 미리보기 → 선택한 결과를 움직이는 그림 아바타로 사용
-        let avatarImage = file;
-        if (!direct) {
-          loading.classList.add('hidden');
-          avatarImage = await RealifyUI.convert(file);
-          if (!avatarImage) return;
-          loading.classList.remove('hidden');
-        }
-        loadingText.textContent = '아바타 움직임을 준비하는 중…';
-        const { mode, armsTouching } = await Puppet.activate(avatarImage, { allowCorrection: true, onStatus: (t) => { loadingText.textContent = t; } });
-        let saveFailed = false;
-        if (direct) {
-          try { await AvatarLibrary.saveAvatar(avatarImage, { source: 'imported', name: file.name }); }
-          catch { saveFailed = true; }
-        }
-        finishPictureActivation(mode, armsTouching, saveFailed);
-        return;
+        const mime = await validateImage(file);
+        const image = file.type === mime ? file : new Blob([file], {type:mime});
+        const bitmap = await createImageBitmap(image);
+        const small = Math.max(bitmap.width, bitmap.height) < 200;
+        bitmap.close();
+        if (small) throw new Puppet.ImageAvatarError('small');
+        showSelection(image, 'imported', true);
+        $('#loading').classList.add('hidden');
+        void AvatarLibrary.saveAndShare(image, {source:'imported'}).catch(() => toast('아바타가 저장되지 않았어요. 파일을 보관해 주세요.'));
+        if (preview) await chooseSavedAvatar(image, 'imported', true);
+      } else {
+        if (file.size > 50*1024*1024) throw {userMessage:'VRM 파일은 50MB 이하로 올려 주세요.'};
+        await activateVrm(file);
+        void AvatarLibrary.saveAndShare(new Blob([file], {type:VRM_MIME}), {source:'vrm'}).catch(() => toast('3D 아바타를 저장하지 못했어요.'));
+        if (preview) goPreview();
       }
-      await Avatar.loadAvatarFromFile(file, (r) => {
-        loadingText.textContent = `아바타를 불러오는 중… ${Math.round(r * 100)}%`;
-      });
-      Puppet.deactivate(); // 3D 아바타를 다시 보이게
-      customAvatar = true;
-      Motion.setAvatar(Avatar.state.vrm, Avatar.getSkeletonMeasures());
-      $('#sample-badge').classList.add('hidden');
-      Avatar.setFraming('start');
-      loading.classList.add('hidden');
-      indicateAvatarReady(null, false);
-      toast('아바타를 불러왔어요! 미션이나 자유 체험을 시작해 보세요');
     } catch (err) {
-      console.error('아바타 불러오기 실패', file.name, err);
-      loading.classList.add('hidden');
-      const why = (err && err.userMessage) || '이 파일은 열 수 없어요. VRoid Studio에서 내보낸 .vrm 파일이나 PNG·JPG 그림인지 확인해 주세요.';
-      alert(`${why}\n\n(선택한 파일: ${file.name})`);
+      alert(err.userMessage || '파일을 열 수 없어요. PNG·JPG·WebP 그림 또는 VRM 파일을 선택해 주세요.');
     } finally {
-      resetIdleTimer(); // 불러오기가 끝난 시점부터 60초
+      $('#loading').classList.add('hidden');
+      resetIdleTimer();
     }
   });
 
@@ -650,41 +636,63 @@ function bindUI() {
   }
 }
 
-function finishPictureActivation(mode, armsTouching, saveFailed = false) {
+function showSelection(image, source, staged = false) {
+  const preview = $('#selected-avatar-preview');
+  if (preview.src) URL.revokeObjectURL(preview.src);
+  preview.removeAttribute('src');
+  preview.hidden = !image;
+  if (image) preview.src = URL.createObjectURL(image);
+  selectedImage = image;
+  stagedImage = staged ? image : null;
   customAvatar = true;
+  $('#btn-realify').disabled = !image;
+  $('.avatar-steps').dataset.step = staged ? '2' : '3';
+  $('#selected-avatar-status').textContent = staged ? '그림 선택 완료 · 다음은 AI 실사화'
+    : source === 'vrm' ? '3D 아바타 준비 완료 · 바로 모션 인식'
+    : source === 'generated' ? '실사화 완료 · 모션 인식 준비' : '그림 아바타 준비 완료';
+  if (staged) $('#screen-start .sub').textContent = '실사화를 누르거나 원본으로 모션 인식을 시작하세요.';
+}
+
+async function activateVrm(file) {
+  await Avatar.loadAvatarFromFile(file, r => {
+    $('#loading-text').textContent = '3D 아바타를 불러오는 중… ' + Math.round(r * 100) + '%';
+  });
+  Puppet.deactivate();
+  Motion.setAvatar(Avatar.state.vrm, Avatar.getSkeletonMeasures());
   $('#sample-badge').classList.add('hidden');
   Avatar.setFraming('start');
-  $('#loading').classList.add('hidden');
-  indicateAvatarReady(mode, armsTouching);
-  goPreview();
-  toast(saveFailed ? '아바타는 적용했지만 기기에 저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요.'
-    : mode === 'full' ? '그림 아바타를 만들었어요! 팔·다리가 따라 움직여요'
-    : mode === 'upper' ? '그림 아바타를 만들었어요! 팔·몸통이 따라 움직여요'
-    : armsTouching ? '팔과 옷이 겹쳐 있어 원본을 유지하며 몸 전체만 움직여요'
-    : '그림 전체가 함께 움직여요 (정면 전신 그림이면 팔·다리도 움직여요)', 4500);
+  showSelection(null, 'vrm');
+  indicateAvatarReady(null, false);
 }
 
-async function prepareSavedAvatar(image) {
+async function convertAvatar(image, purpose = 'convert') {
+  if (converting) return;
+  converting = true;
   try {
-    const prepared = await RealifyUI.convert(image, { purpose: 'prepare' });
-    if (prepared) await chooseSavedAvatar(prepared);
+    const result = await RealifyUI.convert(image, {purpose});
+    if (result) await chooseSavedAvatar(result, result === image ? 'imported' : 'generated', purpose === 'prepare');
   } catch (error) {
-    console.error('아바타 자세 준비 실패', error);
-    alert(error.userMessage || '아바타 자세를 준비하지 못했어요. 다시 시도해 주세요.');
-  } finally { resetIdleTimer(); }
+    alert(error.userMessage || '아바타를 변환하지 못했어요. 다시 시도해 주세요.');
+  } finally { converting = false; resetIdleTimer(); }
 }
 
-async function chooseSavedAvatar(image) {
+async function chooseSavedAvatar(image, source, preview = false) {
   const loading = $('#loading'), loadingText = $('#loading-text');
   loading.classList.remove('hidden');
-  loadingText.textContent = '저장한 아바타를 불러오는 중…';
+  loadingText.textContent = '아바타 움직임을 준비하는 중…';
   try {
-    const { mode, armsTouching } = await Puppet.activate(image, { allowCorrection: true, onStatus: (t) => { loadingText.textContent = t; } });
-    finishPictureActivation(mode, armsTouching);
+    if (source === 'vrm') await activateVrm(image);
+    else {
+      const {mode, armsTouching} = await Puppet.activate(image, {allowCorrection:true, onStatus:t => { loadingText.textContent = t; }});
+      $('#sample-badge').classList.add('hidden');
+      showSelection(image, source);
+      indicateAvatarReady(mode, armsTouching);
+    }
+    if (preview) goPreview();
+    else void goMotion('free');
   } catch (error) {
-    loading.classList.add('hidden');
     alert(error.userMessage || '저장한 아바타를 열지 못했어요. 다른 이미지를 선택해 주세요.');
-  } finally { resetIdleTimer(); }
+  } finally { loading.classList.add('hidden'); resetIdleTimer(); }
 }
 
 function indicateAvatarReady(mode, armsTouching) {
@@ -880,7 +888,7 @@ function stopVideo() {
 function resetIdleTimer() {
   clearTimeout(idleTimer);
   idleTimer = setTimeout(() => {
-    if (RelayUI.isActive() || MissionUI.isAdminOpen() || RealifyUI.isOpen() || OperatorPin.isOpen() || AvatarLibrary.isOpen()) { resetIdleTimer(); return; } // 릴레이 교대 대기·열린 설정 중에는 수업 진행을 유지
+    if (converting || AvatarLibrary.isSaving() || document.querySelector('dialog[open]') || RelayUI.isActive() || MissionUI.isAdminOpen() || RealifyUI.isOpen() || OperatorPin.isOpen() || AvatarLibrary.isOpen()) { resetIdleTimer(); return; } // 릴레이 교대 대기·열린 설정 중에는 수업 진행을 유지
     // 관람객이 불러온 아바타는 그 사람 체험 동안만 — 다음 관람객은 부스 기본 캐릭터로 (사진 개인정보 보호)
     if (customAvatar && !recorder && !countdownBusy) {
       if (!$('#loading').classList.contains('hidden')) { resetIdleTimer(); return; } // 불러오는 중이면 기다림

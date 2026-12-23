@@ -6,8 +6,8 @@
 <title>모션 AI 스튜디오 · MOAKIT</title>
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<link rel="stylesheet" href="css/style.css?v=moves1">
-<link rel="stylesheet" href="css/realify.css?v=clock1">
+<link rel="stylesheet" href="css/style.css?v=expo1">
+<link rel="stylesheet" href="css/realify.css?v=expo1">
 <link rel="stylesheet" href="css/pe.css?v=clock1">
 <link rel="stylesheet" href="css/pe-relay.css">
 <script type="importmap">
@@ -33,39 +33,54 @@
   </header>
   <div class="start-inner">
     <h1>모션 AI 스튜디오</h1>
-    <p class="sub">카메라 앞에서 움직이면 아바타가 따라 해요.</p>
-    <nav class="start-activities" aria-label="주요 수업 활동">
-      <a class="start-activity start-activity-primary" href="./group-motion.html?entry=student">
-        <strong>모둠 영상 만들기</strong>
-        <span>수업코드로 입장하고 우리 모둠 영상 찍기</span>
-      </a>
-      <a class="start-activity" href="./movement-practice.html">
-        <strong>다양한 움직임</strong>
-        <span>아홉 가지 동작을 따라 하고 2초씩 유지하기</span>
-      </a>
-    </nav>
+    <p class="sub">내가 그린 아바타를 직접 움직여 보세요.</p>
+
+    <aside id="avatar-privacy" aria-label="업로드 전 확인">
+      <strong>아바타 그림만 올려 주세요.</strong>
+      <span>올린 원본과 실사화 결과는 이 사이트에 접속한 누구나 볼 수 있어요.</span>
+    </aside>
+    <p class="start-load-status" role="status">아바타를 준비하고 있어요.</p>
+    <fieldset class="avatar-steps" data-step="1" aria-label="아바타 만들기와 모션 인식" data-avatar-actions disabled>
+      <button type="button" id="btn-upload" class="avatar-step" aria-describedby="avatar-privacy">
+        <span class="step-number">01</span>
+        <span class="step-copy"><strong>아바타 업로드</strong><span id="selected-avatar-status" role="status">정면을 보고 선 전신 그림을 올려요.</span></span>
+        <img id="selected-avatar-preview" alt="선택한 아바타" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M4 14v4a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-4"/></svg>
+      </button>
+      <button type="button" id="btn-realify" class="avatar-step" aria-describedby="avatar-upload-hint" disabled>
+        <span class="step-number">02</span>
+        <span class="step-copy"><strong>AI 실사화</strong><span id="avatar-upload-hint">변환할 때마다 API 사용료가 발생해요.</span></span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4c1 6 2.5 7.5 8 8.5-5.5 1-7 2.5-8 8.5-1-6-2.5-7.5-8-8.5C7.5 11.5 9 10 10 4ZM19 2v6M16 5h6M20 17v4M18 19h4"/></svg>
+      </button>
+      <button type="button" id="btn-done" class="avatar-step">
+        <span class="step-number">03</span>
+        <span class="step-copy"><strong>모션 인식</strong><span>카메라 앞에서 움직이면 아바타가 따라 해요.</span></span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2.3"/><path d="M3 8l9 3 9-3M12 11v4m-5 6 5-6 5 6"/></svg>
+      </button>
+    </fieldset>
+
+    <p id="avatar-sync-status" role="status"></p>
     <div class="start-menus">
+      <button id="btn-saved-avatars" type="button" aria-haspopup="dialog" data-avatar-actions disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        <span id="saved-avatar-label">모두의 아바타</span> <span id="saved-avatar-count"></span>
+      </button>
       <details name="start-menu">
         <summary id="start-explore">다른 체험</summary>
-        <a class="start-lesson" href="./body-clock.html">몸으로 시계 나타내기</a>
-        <p class="start-load-status" role="status">아바타를 준비하고 있어요.</p>
-        <fieldset class="start-menu-grid" data-avatar-actions disabled>
-          <button type="button" id="btn-mission">포즈 미션</button>
-          <button type="button" id="btn-quiz">수학 퀴즈</button>
-          <button type="button" id="btn-pe">체육 동작 배우기</button>
-          <button type="button" id="btn-done">카메라로 따라 하기</button>
-          <button type="button" id="btn-preview">자동 동작 미리보기</button>
-        </fieldset>
-      </details>
-      <details name="start-menu">
-        <summary id="start-avatars">아바타 관리</summary>
-        <p class="start-load-status" role="status">아바타를 준비하고 있어요.</p>
-        <fieldset class="start-menu-grid" data-avatar-actions disabled>
-          <button type="button" id="btn-upload" aria-describedby="avatar-upload-hint">그림을 반실사 아바타로</button>
-          <button type="button" id="btn-upload-direct">기존 이미지 바로 불러오기</button>
-          <button type="button" id="btn-saved-avatars">저장한 아바타 <span id="saved-avatar-count"></span></button>
-          <p id="avatar-upload-hint">AI 변환에는 API 사용료가 발생해요. VRM 파일은 바로 불러와요.</p>
-        </fieldset>
+        <div class="start-extra">
+          <nav class="start-activities" aria-label="다른 체험 활동">
+            <a href="./group-motion.html?entry=student">모둠 영상 만들기</a>
+            <a href="./movement-practice.html">다양한 움직임</a>
+            <a href="./body-clock.html">몸으로 시계 나타내기</a>
+          </nav>
+          <fieldset class="start-menu-grid" data-avatar-actions disabled>
+            <button type="button" id="btn-mission">포즈 미션</button>
+            <button type="button" id="btn-quiz">수학 퀴즈</button>
+            <button type="button" id="btn-pe">체육 동작 배우기</button>
+            <button type="button" id="btn-upload-direct" aria-describedby="avatar-privacy">기존 이미지 바로 불러오기</button>
+            <button type="button" id="btn-preview">자동 동작 미리보기</button>
+          </fieldset>
+        </div>
       </details>
     </div>
     <input type="file" id="vrm-file" accept=".vrm,.png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" hidden>
@@ -138,26 +153,26 @@
   지금은 테스트용 아바타예요 — 이 폴더에 <b>character.vrm</b> 파일을 넣으면 내 아바타로 바뀝니다
 </div>
 
-<!-- 그림 변환: 키와 그림은 이 탭에서 다루고 OpenAI로 직접 전송한다. -->
+<!-- 그림 변환과 결과 비교 -->
 <dialog id="realify-dialog" class="realify-dialog" aria-labelledby="realify-title">
   <div class="realify-shell">
-    <header class="realify-header"><div><p class="realify-eyebrow">DRAWING TO AVATAR</p><h2 id="realify-title">그림 속 캐릭터를 생생하게</h2></div><button type="button" id="realify-close" class="realify-secondary">닫기</button></header>
-    <p class="realify-description">얼굴과 옷은 그대로, 질감과 입체감은 더 자연스럽게. 원본과 결과를 비교해 보세요.</p>
+    <header class="realify-header"><div><p class="realify-eyebrow">02 / AI 실사화</p><h2 id="realify-title">아바타 비교하기</h2></div><button type="button" id="realify-close" class="realify-secondary">닫기</button></header>
+    <p class="realify-description">원본과 변환 결과를 비교하고, 움직일 아바타를 골라 주세요.</p>
     <div class="realify-comparison">
-      <figure><figcaption>내가 그린 그림</figcaption><div class="realify-image-frame"><img id="realify-original" alt="업로드한 원본 그림"></div></figure>
+      <figure><figcaption>원본 그림</figcaption><div class="realify-image-frame"><img id="realify-original" alt="업로드한 원본 그림"></div></figure>
       <figure><figcaption id="realify-result-caption">변환 결과</figcaption><div class="realify-image-frame"><img id="realify-result" alt="변환된 반실사 아바타" hidden><p id="realify-placeholder">선택한 설정으로 변환을 준비하고 있어요.</p></div></figure>
     </div>
     <p id="realify-status" class="realify-status" role="status" aria-live="polite"></p>
     <p id="realify-timing" class="realify-note" hidden></p>
     <div id="realify-history" class="realify-history" aria-label="이번 그림의 변환 결과 비교"></div>
     <div class="realify-actions">
-      <button type="button" id="realify-apply" class="realify-primary" disabled>이 아바타로 사용</button>
+      <button type="button" id="realify-apply" class="realify-primary" disabled>이 아바타로 모션 인식</button>
       <button type="button" id="realify-download" class="realify-secondary" disabled>PNG 저장</button>
       <button type="button" id="realify-retry" class="realify-secondary">설정 바꿔서 변환</button>
       <button type="button" id="realify-cancel" class="realify-secondary" hidden>변환 중지</button>
       <button type="button" id="realify-use-original" class="realify-link">원본 그림으로 사용</button>
     </div>
-    <p class="realify-note">완성한 이미지는 이 기기에 자동 저장돼요. 설정을 바꿔 다시 만들 때마다 API 사용료가 발생해요. 최근 결과 3장을 비교할 수 있어요.</p>
+    <p class="realify-note">원본과 변환 결과는 모두의 아바타에 공개돼요. 다시 변환할 때마다 API 사용료가 발생해요.</p>
   </div>
 </dialog>
 
@@ -188,8 +203,12 @@
 
 <dialog id="avatar-library" class="realify-dialog avatar-library" aria-labelledby="avatar-library-title">
   <div class="realify-shell">
-    <header class="realify-header"><div><p class="realify-eyebrow">MY AVATARS</p><h2 id="avatar-library-title">저장한 아바타</h2></div><button type="button" id="avatar-library-close" class="realify-secondary">닫기</button></header>
-    <p class="realify-description">이 기기의 브라우저에 저장돼 있어요. AI 자세 보완을 선택하면 팔을 벌린 자세로 다시 만들며 API 사용료가 발생해요.</p>
+    <header class="realify-header"><div><p class="realify-eyebrow">AVATAR LIBRARY</p><h2 id="avatar-library-title">모두의 아바타</h2></div><button type="button" id="avatar-library-close" class="realify-secondary">닫기</button></header>
+    <p class="realify-description">공유한 아바타는 이 사이트에 접속한 누구나 보고 사용할 수 있어요. AI 실사화와 AI 자세 보완을 누르면 API 사용료가 발생해요.</p>
+    <div class="realify-actions">
+      <button type="button" id="avatar-library-refresh" class="realify-secondary">새로고침</button>
+      <button type="button" id="avatar-share-all" class="realify-primary" hidden>이 기기의 아바타 모두 공개</button>
+    </div>
     <p id="avatar-library-status" class="realify-status" role="status" aria-live="polite"></p>
     <div id="avatar-library-grid" class="avatar-library-grid"></div>
   </div>
@@ -212,7 +231,7 @@
   </form>
 </dialog>
 
-<script type="module" src="js/main.js?v=clock1"></script>
+<script type="module" src="js/main.js?v=expo1"></script>
 </body>
 </html>
 

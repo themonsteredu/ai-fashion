@@ -168,6 +168,8 @@ export async function convert(file, { purpose = 'convert' } = {}) {
     throw new RealifyError('small', '그림이 너무 작아요. 200픽셀 이상의 그림을 선택해 주세요.');
   }
   conversionPurpose = purpose === 'prepare' ? 'prepare' : 'convert';
+  $('realify-apply').textContent = conversionPurpose === 'prepare' ? '이 아바타 미리보기' : '이 아바타로 모션 인식';
+  $('realify-use-original').textContent = conversionPurpose === 'prepare' ? '원본 그림 미리보기' : '원본으로 모션 인식';
   original = file; originalUrl = URL.createObjectURL(file);
   $('realify-original').src = originalUrl;
   $('realify-result').hidden = true; $('realify-result').removeAttribute('src');
@@ -223,19 +225,20 @@ async function run() {
     const decoded = await createImageBitmap(result.file); decoded.close();
     if (job !== sequence || !original) return;
     if (controller.signal.aborted) throw new RealifyError('cancelled', '변환을 중지했어요. 이미 시작된 서버 처리에는 비용이 발생할 수 있어요.');
-    let saved = false;
-    if (callbacks.saveResult) {
-      try { await callbacks.saveResult(result.file, result.settings); saved = true; }
-      catch { /* The result remains usable and downloadable even if local storage is full. */ }
-    }
-    if (job !== sequence || !original) return;
     result.url = URL.createObjectURL(result.file);
     results.push(result);
     if (results.length > 3) URL.revokeObjectURL(results.shift().url);
     selectResult(results.length - 1);
-    status('realify-status', saved ? '완성한 아바타를 이 기기에 저장했어요. 원본과 비교해 보세요.'
-      : callbacks.saveResult ? '완성했어요. 기기에 자동 저장하지 못했으니 PNG 저장을 눌러 보관해 주세요.'
-      : '완성했어요. 원본과 비교하고 아바타로 사용해 보세요.');
+    // Motion can start immediately, while the independent gallery upload finishes.
+    if (callbacks.saveResult) {
+      status('realify-status', '변환 완료 · 아바타를 공유하고 있어요…');
+      const report = (message, failed = false) => {
+        if (sequence === job && original && results[selected] === result) status('realify-status', message, failed);
+      };
+      Promise.resolve().then(() => callbacks.saveResult(result.file, result.settings))
+        .then(receipt => report(receipt?.message || '완성한 아바타를 저장했어요.', receipt?.shared === false))
+        .catch(() => report('자동 저장하지 못했어요. PNG 저장을 눌러 보관해 주세요.', true));
+    } else status('realify-status', '완성했어요. 원본과 비교하고 아바타로 사용해 보세요.');
   } catch (error) {
     if (job !== sequence) return;
     status('realify-status', error.userMessage || '변환된 이미지를 열지 못했어요. 다른 설정으로 다시 시도해 주세요.', true);

@@ -57,7 +57,15 @@ export function setWideStart(on) {
 }
 function framingFor(mode) {
   const set = isPortrait() ? CAMERA_FRAMING_MOBILE : CAMERA_FRAMING;
-  if (wideStart && (mode === 'start' || mode === 'custom')) return set.startWide;
+  if (wideStart && (mode === 'start' || mode === 'custom')) {
+    // 세로 태블릿은 왼쪽에 메뉴를 유지하면서 오른쪽에 양손이 모두 들어오게 한다.
+    if (!isPortrait() && window.innerHeight > window.innerWidth) {
+      const pos = set.startWide.pos.clone();
+      pos.z *= 1.1 * window.innerHeight / window.innerWidth;
+      return { ...set.startWide, pos, shift: -0.28 };
+    }
+    return set.startWide;
+  }
   return set[mode];
 }
 

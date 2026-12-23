@@ -134,6 +134,8 @@ try {
       } else if (url.pathname === '/test-clock-upload') {
         window.savedClockVideo = options.body.size;
         return Promise.resolve(new Response(null, { status: 200 }));
+      } else if (url.pathname.endsWith('/fashion-avatars')) {
+        data = { avatars: [], version: 'empty' };
       } else if (url.pathname.endsWith('/ai-fashion-api')) {
         data = { configured: false, registered: false };
       } else return nativeFetch(input, options);
@@ -143,21 +145,23 @@ try {
 
   await page.goto(origin);
   const activities = page.locator('.start-activities a');
-  const clockActivity = page.locator('#start-explore + a');
-  assert.deepEqual(await activities.locator('strong').allTextContents(), ['모둠 영상 만들기', '다양한 움직임']);
-  assert.equal(await clockActivity.textContent(), '몸으로 시계 나타내기');
+  const clockActivity = page.locator('a[href="./body-clock.html"]');
+  const steps = page.locator('.avatar-steps button');
+  assert.deepEqual(await steps.locator('strong').allTextContents(), ['아바타 업로드', 'AI 실사화', '모션 인식']);
+  assert.deepEqual(await activities.allTextContents(), ['모둠 영상 만들기', '다양한 움직임', '몸으로 시계 나타내기']);
+  assert.equal(await page.locator('#btn-saved-avatars').isVisible(), true);
+  assert.equal(await page.locator('#avatar-privacy').isVisible(), true);
+  assert.equal(await page.locator('#screen-start input:not([type=file])').count(), 0);
   assert.equal(await clockActivity.isVisible(), false);
   assert.equal(await page.locator('#btn-mission').isVisible(), false);
   await page.locator('#start-explore').click();
   assert.equal(await clockActivity.isVisible(), true);
   assert.equal(await page.locator('#btn-pe').isVisible(), true);
-  await page.locator('#start-avatars').click();
-  assert.equal(await page.locator('#btn-mission').isVisible(), false);
   assert.equal(await page.locator('#btn-upload-direct').isVisible(), true);
-  await page.locator('#start-avatars').click();
+  await page.locator('#start-explore').click();
 
   await page.setViewportSize({ width: 390, height: 844 });
-  assert.equal(await activities.last().isVisible(), true);
+  for (const step of await steps.all()) assert.equal(await step.isVisible(), true);
   assert.ok(await page.locator('#screen-start').evaluate(el => el.scrollWidth === el.clientWidth));
   await page.locator('#start-explore').click();
   await clockActivity.click();
@@ -177,7 +181,8 @@ try {
   assert.equal(await page.locator('#clock-video').evaluate(video => video.srcObject), null);
 
   await page.goto(origin);
-  await activities.last().click();
+  await page.locator('#start-explore').click();
+  await page.locator('a[href="./movement-practice.html"]').click();
   assert.equal(new URL(page.url()).pathname, '/movement-practice.html');
   await page.locator('#move-list button').last().waitFor();
   assert.equal(await page.locator('#move-list button').count(), 9);
