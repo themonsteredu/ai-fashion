@@ -307,3 +307,46 @@ test('narrow gaps on both forearms keep the arms live, real contact remains prot
   }
   assert.ok(buildMesh({ ...prep, cardLike: true }, bones).armTouch > 2);
 });
+
+test('a narrow tapered armhole leaves no sleeve fragments pinned to the torso', () => {
+  const { prep, bones } = fixture();
+  const { w } = prep;
+  const alpha = prep.canvas.getContext().getImageData().data;
+  // The torso polygon extends beyond a fitted shirt and across both gaps.
+  const halfWidth = y => 68 - Math.max(0, y - 280) * .12;
+  const innerSleeve = y => 68 + (y - 280) * .32;
+  for (let y = 165; y < 465; y++) {
+    for (let x = 0; x < w; x++) {
+      const dx = Math.abs(x - 300);
+      alpha[(y * w + x) * 4 + 3] = dx < halfWidth(y) ||
+        (dx >= innerSleeve(y) && dx < innerSleeve(y) + 50) ? 255 : 0;
+    }
+  }
+  for (const [side, sign] of [['L', 1], ['R', -1]]) {
+    const up = bones.find(b => b.name === side + 'upperArm');
+    const low = bones.find(b => b.name === side + 'lowerArm');
+    up.head = [300 + sign * 80, 205];
+    up.tail = low.head = [300 + sign * 112, 350];
+    low.tail = [300 + sign * 150, 455];
+  }
+  const mesh = buildMesh(prep, bones);
+  assert.equal(mesh.cuts.length, 2);
+  for (const angle of [.3, 1.3, 2.3]) {
+    const moved = deformed(mesh, bones, { LupperArm: -angle, RupperArm: angle });
+    let tested = 0;
+    for (let t = 0; t < mesh.index.length; t += 3) {
+      const ids = mesh.index.slice(t, t + 3);
+      const center = dim => ids.reduce((sum, i) => sum + mesh.pos[i * 3 + dim], 0) / 3;
+      const x = center(0), y = center(1);
+      if (y < 288 || y > 388 || !alpha[(Math.floor(y) * w + Math.floor(x)) * 4 + 3]) continue;
+      const shift = ids.reduce((sum, i) => sum + Math.hypot(moved[i][0] - mesh.pos[3*i], moved[i][1] - mesh.pos[3*i+1]), 0) / 3;
+      if (Math.abs(x - 300) > innerSleeve(y)) {
+        assert.ok(shift > 15, 'inner sleeve must move with the arm');
+        tested++;
+      } else if (Math.abs(x - 300) < halfWidth(y)) {
+        assert.ok(shift < 1, 'shirt stays with the torso');
+      }
+    }
+    assert.ok(tested > 100);
+  }
+});

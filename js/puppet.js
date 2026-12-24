@@ -357,7 +357,7 @@ function build(prep, mode, J, vrm, cleanSampleUnderarms = false, sleeveImage = n
   const originX = bonesDef[0].name === 'root' && mode !== 'standee' ? bonesDef[0].head[0] : prep.w / 2;
   const { s, P } = toWorldFactory(prep, worldH, originX, mode);
 
-  const mesh = buildMesh(prep, bonesDef);
+  const mesh = buildMesh(prep, bonesDef, !cleanSampleUnderarms && mode !== 'standee');
   // 정점 좌표를 월드 단위로
   const pos = new Float32Array(mesh.pos.length);
   for (let i = 0; i < mesh.pos.length; i += 3) {
