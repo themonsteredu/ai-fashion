@@ -88,7 +88,7 @@ button { font-family: inherit; cursor: pointer; border: none; }
   border-bottom: 1px solid rgba(39,61,84,.18);
 }
 .start-brand { font-size: 18px; font-weight: 900; letter-spacing: .06em; color: var(--start-accent); }
-.start-header a {
+.start-header a, #btn-quiz {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -101,6 +101,22 @@ button { font-family: inherit; cursor: pointer; border: none; }
   font-size: 14px;
   font-weight: 700;
   text-decoration: none;
+}
+#btn-quiz {
+  margin-left: auto; gap: 8px; padding-inline: 20px;
+  background: var(--start-accent); border-color: var(--start-accent); color: #fff;
+  font-size: 18px; white-space: nowrap;
+}
+#screen-start #btn-quiz svg { width: 22px; height: 22px; stroke-width: 2.2; }
+#btn-quiz:is(:hover, :active):enabled { background: #173f9f; }
+@media (max-width: 440px) {
+  .start-header { gap: 8px; }
+  .start-header a, #btn-quiz { padding-inline: 10px; }
+  #btn-quiz { gap: 5px; font-size: 16px; }
+}
+@media (max-width: 355px) {
+  #screen-start #btn-quiz svg { display: none; }
+  .start-brand { font-size: 15px; }
 }
 .start-inner {
   width: min(550px, calc(55vw - var(--start-margin)));
@@ -186,7 +202,7 @@ button { font-family: inherit; cursor: pointer; border: none; }
   font: inherit; font-size: 15px; text-align: left; text-decoration: none; word-break: keep-all;
 }
 .start-activities a { color: var(--start-accent); background: #edf3ff; border-color: #b9cdf5; font-weight: 700; }
-.start-activities a:last-child, .start-menu-grid button:last-child { grid-column: 1 / -1; }
+.start-activities a:last-child { grid-column: 1 / -1; }
 .start-menu-grid button.avatar-ready { color: var(--start-accent); border-color: var(--start-accent); }
 @media (hover: hover) {
   #screen-start a:hover, #screen-start button:hover:not(:disabled) { border-color: var(--start-accent); }
@@ -204,9 +220,12 @@ button { font-family: inherit; cursor: pointer; border: none; }
 }
 @media (max-width: 700px) and (orientation: portrait) {
   /* 시작 화면에서만 아바타의 가로세로 비율을 유지해 상단에 전신을 배치한다. */
-  body { --avatar-intro: clamp(48px, calc(100dvh - 596px), 28dvh); }
+  body { --avatar-intro: clamp(64px, calc(100dvh - 596px), 28dvh); }
   #stage:has(+ #screen-start.active) canvas {
-    height: calc(var(--avatar-intro) + 56px) !important;
+    /* 짧은 화면에서도 머리가 상단 퀴즈 버튼 아래에 오도록 한다. */
+    --header-offset: max(0px, 56px - var(--avatar-intro) * .25);
+    margin-top: var(--header-offset);
+    height: calc(var(--avatar-intro) + 56px - var(--header-offset)) !important;
     width: auto !important;
     margin-inline: auto;
     mask-image: linear-gradient(black 89%, transparent 93%),

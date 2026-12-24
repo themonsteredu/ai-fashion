@@ -7,7 +7,7 @@ import { BACKGROUNDS, getBackground, setCustomBackground, getCustom, setCustomVi
 import * as CamBG from './cambg.js';
 import * as MissionUI from './mission-ui.js';
 import * as Puppet from './puppet.js';
-import * as QuizUI from './mathquiz-ui.js';
+import * as QuizUI from './mathquiz-ui.js?v=math1';
 import * as PEUI from './pe-ui.js';
 import * as RelayUI from './pe-relay-ui.js';
 import * as RealifyUI from './realify-ui.js?v=expo2';
@@ -567,11 +567,11 @@ function bindUI() {
   }
   $('#btn-realify').addEventListener('click', () => { if (selectedImage) void convertAvatar(selectedImage); });
   $('#btn-done').addEventListener('click', () => stagedImage ? chooseSavedAvatar(stagedImage, 'imported') : goMotion('free'));
-  $('#btn-preview').addEventListener('click', () => stagedImage ? chooseSavedAvatar(stagedImage, 'imported', true) : goPreview());
+  $('#btn-preview').addEventListener('click', () => stagedImage ? chooseSavedAvatar(stagedImage, 'imported', 'preview') : goPreview());
   $('#btn-preview-from-motion').addEventListener('click', goPreview);
   $('#btn-preview-camera').addEventListener('click', () => goMotion('free'));
   $('#btn-mission').addEventListener('click', () => goMotion('mission'));
-  $('#btn-quiz').addEventListener('click', () => goMotion('quiz'));
+  $('#btn-quiz').addEventListener('click', () => stagedImage ? chooseSavedAvatar(stagedImage, 'imported', 'quiz') : goMotion('quiz'));
   $('#btn-pe').addEventListener('click', () => goMotion('relay'));
   $('#btn-home-3').addEventListener('click', goStart);
 
@@ -627,7 +627,7 @@ function bindUI() {
         showSelection(image, 'imported', true);
         $('#loading').classList.add('hidden');
         void AvatarLibrary.saveAndShare(image, {source:'imported'}).catch(() => toast('아바타가 저장되지 않았어요. 파일을 보관해 주세요.'));
-        if (preview) await chooseSavedAvatar(image, 'imported', true);
+        if (preview) await chooseSavedAvatar(image, 'imported', 'preview');
       } else {
         if (file.size > 50*1024*1024) throw {userMessage:'VRM 파일은 50MB 이하로 올려 주세요.'};
         if (galleryOnly) {
@@ -691,13 +691,13 @@ async function convertAvatar(image, purpose = 'convert') {
   converting = true;
   try {
     const result = await RealifyUI.convert(image, {purpose});
-    if (result) await chooseSavedAvatar(result, result === image ? 'imported' : 'generated', purpose === 'prepare');
+    if (result) await chooseSavedAvatar(result, result === image ? 'imported' : 'generated', purpose === 'prepare' ? 'preview' : 'free');
   } catch (error) {
     alert(error.userMessage || '아바타를 변환하지 못했어요. 다시 시도해 주세요.');
   } finally { converting = false; resetIdleTimer(); }
 }
 
-async function chooseSavedAvatar(image, source, preview = false) {
+async function chooseSavedAvatar(image, source, destination = 'free') {
   if (galleryOnly) {
     showSelection(source === 'vrm' ? null : image, source);
     resetIdleTimer();
@@ -714,8 +714,8 @@ async function chooseSavedAvatar(image, source, preview = false) {
       showSelection(image, source);
       indicateAvatarReady(mode, armsTouching);
     }
-    if (preview) goPreview();
-    else void goMotion('free');
+    if (destination === 'preview') goPreview();
+    else void goMotion(destination);
   } catch (error) {
     alert(error.userMessage || '저장한 아바타를 열지 못했어요. 다른 이미지를 선택해 주세요.');
   } finally { loading.classList.add('hidden'); resetIdleTimer(); }

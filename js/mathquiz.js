@@ -37,8 +37,8 @@ export function resetQuizSettings() {
 
 // ── 단계 (관람객이 시작할 때 고름) ──
 export const LEVELS = {
-  easy:   { id: 'easy',   label: '쉬움',   emoji: '🌱', grade: '초등 1~2학년', desc: '덧셈 · 뺄셈 · 수 비교' },
-  normal: { id: 'normal', label: '보통',   emoji: '🔥', grade: '초등 3~6학년', desc: '구구단 · 나눗셈 · 분수' },
+  easy:   { id: 'easy',   label: '쉬움',   emoji: '🌱', grade: '초등 1~2학년', desc: '덧셈 · 뺄셈 · 빈칸 채우기' },
+  normal: { id: 'normal', label: '보통',   emoji: '🔥', grade: '초등 3~6학년', desc: '곱셈 · 나눗셈 · 두 단계 계산 · 분수' },
   hard:   { id: 'hard',   label: '어려움', emoji: '🚀', grade: '중학생',       desc: '음수 · 방정식 · 거듭제곱' },
 };
 
@@ -196,6 +196,35 @@ const TYPES = {
   ],
 };
 
+// 초등 도전 문제도 제한 시간 안에 암산할 수 있도록 작은 수만 쓴다.
+const CHALLENGES = {
+  easy: [
+    { id: 'missing', w: 1, make() {
+      const a = ri(5, 9), b = ri(11 - a, 9), sum = a + b;
+      return { text: `${a} + □ = ${sum}`, correct: b, wrong: b === 9 ? 8 : b + pick([-1, 1]),
+        explain: `□ = ${sum} ${MINUS} ${a} = ${b}` };
+    } },
+    { id: 'makeTen', w: 1, make() {
+      const a = ri(1, 3) * 10 + ri(4, 9), gap = 10 - a % 10;
+      const b = ri(gap + 1, 9), sum = a + b;
+      return { text: `${a} + ${b} = ?`, correct: sum, wrong: nearWrong(sum),
+        explain: `${a} + ${gap} = ${a + gap}, ${a + gap} + ${b - gap} = ${sum}` };
+    } },
+  ],
+  normal: [
+    { id: 'timesMinus', w: 1, make() {
+      const a = ri(4, 9), b = ri(3, 9), c = ri(2, 9), product = a * b;
+      return { text: `${a} × ${b} ${MINUS} ${c} = ?`, correct: product - c, wrong: nearWrong(product - c),
+        explain: `${a} × ${b} = ${product}, ${product} ${MINUS} ${c} = ${product - c}` };
+    } },
+    { id: 'divPlus', w: 1, make() {
+      const divisor = ri(3, 9), quotient = ri(4, 9), c = ri(3, 9), dividend = divisor * quotient;
+      return { text: `${dividend} ÷ ${divisor} + ${c} = ?`, correct: quotient + c, wrong: nearWrong(quotient + c),
+        explain: `${dividend} ÷ ${divisor} = ${quotient}, ${quotient} + ${c} = ${quotient + c}` };
+    } },
+  ],
+};
+
 const OX_CHOICES = ['⭕', '❌'];
 
 // 유형 결과 → 화면용 문제 { text, choices[2], answer(0|1), answerText, explain, ox }
@@ -217,13 +246,18 @@ export function practiceQuestion() {
 // 정답 위치(왼/오)는 무작위지만 같은 쪽이 3번 연속 나오지 않게
 export function buildQuiz(levelId, count) {
   const types = TYPES[levelId] || TYPES.easy;
+  // 기본 5문제 중 뒤쪽 한 자리에만 도전 문제를 섞는다. 연습 문제는 별도.
+  const challenges = CHALLENGES[levelId];
+  const block = Math.min(count, 5);
+  const challengeSlot = challenges ? ri(Math.floor(block / 2), block - 1) : -1;
   const out = [];
   const seen = new Set();
   let lastType = null;
   for (let i = 0; i < count; i++) {
+    const pool = i % 5 === challengeSlot ? challenges : types;
+    const cands = pool.filter((t) => t.id !== lastType || pool.length === 1);
     let q = null;
     for (let tries = 0; tries < 30 && !q; tries++) {
-      const cands = types.filter((t) => t.id !== lastType || types.length === 1);
       const t = weighted(cands);
       const raw = t.make();
       if (seen.has(raw.text)) continue;
@@ -237,7 +271,7 @@ export function buildQuiz(levelId, count) {
       seen.add(raw.text);
       lastType = t.id;
     }
-    out.push(q || finalize(types[0].make(), i % 2));
+    out.push(q || finalize(pool[0].make(), i % 2));
   }
   return out;
 }
