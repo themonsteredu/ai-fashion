@@ -155,7 +155,11 @@ async function boot() {
   for (const controls of screens.start.querySelectorAll('[data-avatar-actions]')) controls.disabled = false;
 
   // 모션 인식은 백그라운드에서 미리 준비 (화면 3 진입이 빨라짐)
-  Motion.initTrackers().then(() => {
+  // Software WebGL can take seconds per pose even when GPU init succeeds.
+  const gl = Avatar.state.renderer.getContext();
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  const softwareGL = !!info && /SwiftShader|llvmpipe|Software Renderer/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
+  Motion.initTrackers(undefined, { preferCPU: softwareGL }).then(() => {
     motionReady = true;
     if (current === 'motion' && !previewActive) updateGuide();
   }).catch((e) => {

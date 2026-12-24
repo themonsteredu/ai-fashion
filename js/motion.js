@@ -269,7 +269,7 @@ function resetTracking() {
   heartBlendCur = 0;
 }
 
-async function initTrackers(onStatus, { face: enableFace = true } = {}) {
+async function initTrackers(onStatus, { face: enableFace = true, preferCPU = false } = {}) {
   onStatus && onStatus('모션 인식 준비 중…');
   const fileset = await FilesetResolver.forVisionTasks('./lib/mediapipe/wasm');
 
@@ -306,13 +306,15 @@ async function initTrackers(onStatus, { face: enableFace = true } = {}) {
     return { pose, face, hand };
   }
 
+  const first = preferCPU ? 'CPU' : 'GPU';
+  const fallback = preferCPU ? 'GPU' : 'CPU';
   try {
-    ({ pose: poseLandmarker, face: faceLandmarker, hand: handLandmarker } = await make('GPU'));
-    delegateMode = 'GPU';
+    ({ pose: poseLandmarker, face: faceLandmarker, hand: handLandmarker } = await make(first));
+    delegateMode = first;
   } catch (e) {
-    console.warn('GPU 모드 실패 → CPU 모드로 전환', e);
-    ({ pose: poseLandmarker, face: faceLandmarker, hand: handLandmarker } = await make('CPU'));
-    delegateMode = 'CPU';
+    console.warn(`${first} 모드 실패 → ${fallback} 모드로 전환`, e);
+    ({ pose: poseLandmarker, face: faceLandmarker, hand: handLandmarker } = await make(fallback));
+    delegateMode = fallback;
   }
 }
 let delegateMode = '-';
