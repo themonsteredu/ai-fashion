@@ -81,6 +81,55 @@ for (const mode of ['missing', 'knees-down', 'offscreen', 'low-confidence']) {
   });
 }
 
+test('free motion keeps a seated or partially hidden person upright until both legs return', (t) => {
+  let now = 10000;
+  t.mock.method(performance, 'now', () => now);
+  const driver = createMotionSession({ closeUp: true });
+  const bones = {};
+  const bone = name => bones[name] ??= new Bone();
+  const rig = { humanoid: { getNormalizedBoneNode: bone } };
+  bone('hips').position.y = .8;
+  driver.setAvatar(rig);
+  function run(frame, n) {
+    for (let i = 0; i < n; i++) {
+      driver.feedPose(frame, now += 1000 / 30);
+      driver.applyToVRM(rig, 1 / 30);
+    }
+  }
+  const stand = movementPose('stand'), raised = movementPose('raise-leg');
+  run(stand, 65);
+  assert.ok(driver.getPoseSnapshot().fullBody);
+  const down = bone('rightUpperArm').quaternion.clone();
+  const partial = movementPose('raise-arm');
+  partial.image[28].visibility = .12; // World estimate still reports full confidence.
+  const seated = movementPose('raise-arm');
+  for (const i of [25, 26]) seated.image[i].y = .61;
+  for (const i of [27, 28]) seated.image[i].y = .57;
+  const inverted = movementPose('raise-arm');
+  for (const i of [27, 28]) inverted.image[i].y = .38;
+  for (const frame of [partial, seated, inverted]) {
+    run(frame, 30);
+    assert.equal(driver.getStatus(), 'ok');
+    assert.equal(driver.getPoseSnapshot().fullBody, false);
+    assert.ok(bone('rightUpperArm').quaternion.angleTo(down) > 1);
+    assert.ok(Math.abs(bone('hips').position.y - .8) < .01);
+    for (const name of ['leftUpperLeg', 'rightUpperLeg', 'leftLowerLeg', 'rightLowerLeg']) {
+      assert.ok(bone(name).quaternion.angleTo(new Quaternion()) < .01);
+    }
+    run(raised, 3);
+    assert.equal(driver.getPoseSnapshot().fullBody, false, 'ignore a brief false leg detection');
+  }
+  run(null, 1);
+  run(raised, 2);
+  assert.equal(driver.getPoseSnapshot().fullBody, false, 'a tracking loss breaks the streak');
+  run(stand, 15);
+  run(raised, 40);
+  assert.ok(driver.getPoseSnapshot().fullBody);
+  assert.ok(bone('rightUpperLeg').quaternion.angleTo(new Quaternion()) > .5);
+  run(movementPose('crouch'), 45);
+  assert.ok(bone('hips').position.y < .72);
+});
+
 test('only free motion can reach toward a visible wrist without a visible elbow', (t) => {
   let now = 10000;
   t.mock.method(performance, 'now', () => now);

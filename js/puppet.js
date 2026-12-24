@@ -647,7 +647,7 @@ function crouchSquash(vrm, A, dt) {
 
 // 매 프레임 (3D 아바타 vrm.update 다음, 렌더 전에 호출)
 //  live: 동작 인식 중(모션/미션 화면)이면 3D 아바타 자세를 따라가고, 아니면 그림 원래 자세로 돌아감
-export function update(dt, live) {
+export function update(dt, live, freeCamera = false) {
   if (!active) return;
   const vrm = Avatar.state.vrm;
   if (!vrm) return;
@@ -718,7 +718,13 @@ export function update(dt, live) {
       // 팔·다리: 부모가 움직인 만큼은 그대로 따라가고(부모는 이미 부드럽게 처리됨), 자기 각도만 부드럽게
       const prev = (A.rel[d.name] != null && d.parent) ? parentNow + A.rel[d.name]
         : (A.smooth[d.name] == null ? 0 : A.smooth[d.name]);
-      const cur = prev + wrapAngle(desired - prev) * k;
+      let cur = prev + wrapAngle(desired - prev) * k;
+      if (freeCamera && d.name.endsWith('lowerLeg')) {
+        // 03: 무릎이 카메라를 향할 때 종아리가 뒤집히며 발이 허리 위로 튀는 것을 막는다.
+        const down = -Math.PI / 2 - bone.userData.restAngle;
+        const target = THREE.MathUtils.clamp(wrapAngle(desired), down - 1.5, down + 1.5);
+        cur = THREE.MathUtils.lerp(A.smooth[d.name] ?? 0, target, k);
+      }
       A.smooth[d.name] = cur;
       A.rel[d.name] = cur - parentNow;
       deltas[d.name] = cur;
@@ -764,6 +770,8 @@ export function update(dt, live) {
       const yL = fL.getWorldPosition(_v).y, yR = fR.getWorldPosition(_v).y;
       const want = Math.min(fL.userData.restWorld.y, fR.userData.restWorld.y) * A.squash;
       rootBone.position.y += want - Math.min(yL, yR);
+      // 두 발의 높이가 동시에 잘못 잡혀도 바닥 보정이 몸을 화면 밖으로 끌어내리지 않는다.
+      if (freeCamera) rootBone.position.y = Math.max(rootBone.position.y, hipH * 0.45);
     }
   }
 }
