@@ -18,7 +18,7 @@ import { HAND_PRESETS, blendHandPose, GestureDetector, HAND_GESTURE_DEFS, HeartD
 import { applyTrackZoom, canRequestTrackZoom, getTrackZoom, requestTrackZoomStream } from './pe-relay-camera.js';
 import { bodyOrientation, groundedHipDrop, JumpHeightTracker, projectJumpFrame } from './spatial-pose.js?v=sports1';
 
-export function createMotionSession(){
+export function createMotionSession({ closeUp = false } = {}) {
 // ── 필터 파라미터 (부위별 One Euro) ──
 const FILTER_PARAMS = {
   torso:     { minCutoff: 1.0, beta: 0.5 },   // 어깨·골반·머리: 안정 우선
@@ -44,6 +44,7 @@ const SIDE_STEP_RANGE = 1.0;
 // 신뢰도 게이팅 (E)
 const VIS_FULL = 0.75;         // 이상: 정상 적용
 const VIS_SOFT = 0.5;          // 0.5~0.75: 강한 스무딩 / 미만: 마지막 값 유지
+const CLOSE_ARM_HOLD_MS = 220; // 근접 촬영 중 화면 아래로 내린 팔은 빠르게 놓는다
 const HOLD_TIMEOUT_MS = 1500;  // 이 시간 이상 미검출 → 기본 자세로 서서히 복귀
 const SOFT_BLEND = 0.45;
 
@@ -263,6 +264,7 @@ function resetTracking() {
   feet.left.prevY = feet.right.prevY = null;
   feet.left.lastAnkleSeen = feet.right.lastAnkleSeen = -Infinity;
   for (const c of Object.values(chains)) c.lastFull = 0;
+  chains.armLeft.lastWrist = chains.armRight.lastWrist = 0;
   Object.assign(handTrack.left, newHandTrack());
   Object.assign(handTrack.right, newHandTrack());
   heart.reset();
@@ -321,6 +323,7 @@ let delegateMode = '-';
 
 async function startCamera(videoEl, options = {}) {
   allowUpperBody = options.allowUpperBody ?? true;
+  closeUp = options.closeUp === true;
   video = videoEl;
   // 세로 화각을 넓게(4:3) 요청 → 16:9보다 위·아래가 더 잡혀 전신이 잘 들어옴.
   // 4:3을 지원 안 하는 웹캠이면 기본값으로 폴백.
@@ -640,8 +643,12 @@ function assignHands(handResult) {
     latestHandsImg[side] = hands[i];
     out[side] = confs[i] != null ? confs[i] : 0.9;
   };
+  // At laptop distance the pose model often loses the wrists before the
+  // hand model does. Match to the visible shoulder instead of a stale wrist.
+  const anchor = wr => closeUp && upperOnly && !latestPose?.has(wr)
+    ? poseImg[wr === LM.L_WR ? LM.L_SH : LM.R_SH] : poseImg[wr];
   if (hands.length >= 2) {
-    const d = (i, wr) => dist2(hands[i][0], poseImg[wr]);
+    const d = (i, wr) => dist2(hands[i][0], anchor(wr));
     const costA = d(0, LM.L_WR) + d(1, LM.R_WR);
     const costB = d(0, LM.R_WR) + d(1, LM.L_WR);
     // 두 배정의 차이가 근소하면 직전 배정을 유지 (좌우 손 뒤바뀜 방지)
@@ -653,8 +660,8 @@ function assignHands(handResult) {
     else { put('right', 1); put('left', 0); }
   } else {
     const wristImg = hands[0][0];
-    const dL = dist2(wristImg, poseImg[LM.L_WR]);
-    const dR = dist2(wristImg, poseImg[LM.R_WR]);
+    const dL = dist2(wristImg, anchor(LM.L_WR));
+    const dR = dist2(wristImg, anchor(LM.R_WR));
     put(dL < dR ? 'right' : 'left', 0);
   }
   return out;
@@ -961,8 +968,15 @@ function computeTargets(now, dt) {
 
   // ── 고개 ──
   const headVis = Math.min(vis(LM.L_EAR), vis(LM.R_EAR), vis(LM.L_EYE), vis(LM.R_EYE));
-  const headGate = chainGate(chains.head, headVis, now);
-  if (headGate === 'full' || headGate === 'soft') {
+  const useEyes = closeUp && upperOnly && headVis < VIS_SOFT;
+  const headGate = chainGate(chains.head, useEyes ? Math.min(vis(LM.L_EYE), vis(LM.R_EYE)) : headVis, now);
+  if (useEyes && (headGate === 'full' || headGate === 'soft')) {
+    const eyes = _v1.copy(p(LM.R_EYE)).sub(p(LM.L_EYE));
+    const roll = clampAbs(Math.atan2(eyes.y, Math.abs(eyes.x) || 0.01), HEAD_LIMIT * 0.8);
+    const rel = _q1.copy(qChestWorld).invert().multiply(_q2.setFromAxisAngle(_axisZ, roll));
+    applyGated('neck', IDENTITY, headGate);
+    applyGated('head', rel, headGate);
+  } else if (headGate === 'full' || headGate === 'soft') {
     const earMid = _v1.copy(p(LM.L_EAR)).add(p(LM.R_EAR)).multiplyScalar(0.5);
     const eyeMid = _v2.copy(p(LM.L_EYE)).add(p(LM.R_EYE)).multiplyScalar(0.5);
     const fwd = eyeMid.sub(earMid);
@@ -1030,7 +1044,44 @@ function computeTargets(now, dt) {
 
   function computeArm(side, iSh, iEl, iWr, rest, neutral, parentWorld, chain, now2) {
     const ua = side + 'UpperArm', la = side + 'LowerArm', sh = side + 'Shoulder';
-    const gate = chainGate(chain, Math.min(vis(iSh), vis(iEl)), now2);
+    // Free motion only. Use the visible wrist to bend a cropped arm without
+    // putting inferred landmarks into the pose snapshot or the quiz overlay.
+    let elbow = p(iEl), wrist = vis(iWr) >= VIS_SOFT ? p(iWr) : null;
+    const near = closeUp && upperOnly && shoulderOrigin;
+    if (near && !wrist && handTrack[side].has) {
+      const hand = latestHandsImg[side]?.[0];
+      if (hand && hand.x >= 0 && hand.x <= 1 && hand.y >= 0 && hand.y <= 1) {
+        const aspect = (video.videoWidth || 640) / (video.videoHeight || 480);
+        const l = poseImg[LM.L_SH], r = poseImg[LM.R_SH];
+        const span = Math.hypot((l.x - r.x) * aspect, l.y - r.y);
+        const scale = p(LM.L_SH).distanceTo(p(LM.R_SH)) / Math.max(span, 0.01);
+        wrist = p(iSh).clone();
+        wrist.x += (poseImg[iSh].x - hand.x) * aspect * scale;
+        wrist.y += (poseImg[iSh].y - hand.y) * scale;
+      }
+    }
+    const estimate = near && !elbow && !!wrist;
+    if (estimate) {
+      // Solve in the camera plane. The elbow bends outwards on either side.
+      const shoulder = p(iSh);
+      wrist = wrist.clone();
+      wrist.z = shoulder.z;
+      const reach = wrist.clone().sub(shoulder);
+      const length = reach.length();
+      const radius = p(LM.L_SH).distanceTo(p(LM.R_SH)) * 0.72;
+      const bend = Math.sqrt(Math.max(0, radius * radius - length * length / 4));
+      elbow = shoulder.clone().lerp(wrist, 0.5);
+      elbow.x += rest.x * bend * Math.abs(reach.y) / Math.max(length, 0.001);
+      elbow.y -= bend * Math.abs(reach.x) / Math.max(length, 0.001);
+    }
+    if (near && wrist) chain.lastWrist = now2;
+    if (near && !elbow && now2 - chain.lastFull > CLOSE_ARM_HOLD_MS) {
+      setTargetSafe(ua, neutral);
+      setTargetSafe(la, IDENTITY);
+      setTargetSafe(sh, IDENTITY);
+      return null;
+    }
+    const gate = chainGate(chain, Math.min(vis(iSh), estimate ? VIS_SOFT : vis(iEl)), now2);
     if (gate === 'hold') return null;
     if (gate === 'timeout') {
       applyGated(ua, neutral, 'timeout');
@@ -1038,15 +1089,14 @@ function computeTargets(now, dt) {
       applyGated(sh, IDENTITY, 'timeout');
       return null;
     }
-    const upperDir = safeNormalize(_v1.copy(p(iEl)).sub(p(iSh)), side === 'right' ? REST_R_ARM : REST_L_ARM).clone();
+    const upperDir = safeNormalize(_v1.copy(elbow).sub(p(iSh)), side === 'right' ? REST_R_ARM : REST_L_ARM).clone();
     const elev = Math.max(0, upperDir.y);
     const shoulderQ = _q3.setFromAxisAngle(_axisZ, (side === 'right' ? -1 : 1) * elev * 0.3);
     clampRotation(shoulderQ, 0.35);
     applyGated(sh, shoulderQ, gate);
 
-    const wristOk = vis(iWr) >= VIS_SOFT;
-    const lowerDir = wristOk
-      ? safeNormalize(_v2.copy(p(iWr)).sub(p(iEl)), upperDir).clone()
+    const lowerDir = wrist
+      ? safeNormalize(_v2.copy(wrist).sub(elbow), upperDir).clone()
       : null;
 
     // 위팔 회전: 방향 + (팔꿈치가 굽었을 때) 굽힘 평면에 맞춘 비틀림 보정
@@ -1070,7 +1120,8 @@ function computeTargets(now, dt) {
     applyGated(ua, _q3.copy(armParent).invert().multiply(qUpperWorld), gate);
 
     if (!lowerDir) {
-      // 손목만 잠깐 놓친 경우: 아래팔은 마지막 자세 유지 (팔이 홱 펴지는 것 방지)
+      // 손목이 잠깐 가려지면 유지하되, 가까이서 손을 내린 뒤에는 굽힌 팔을 풀어 준다.
+      if (near && now2 - chain.lastWrist > CLOSE_ARM_HOLD_MS) setTargetSafe(la, IDENTITY);
       return { lowerWorld: qUpperWorld, gate };
     }
     const qLowerWorld = new THREE.Quaternion().setFromUnitVectors(rest, lowerDir);
