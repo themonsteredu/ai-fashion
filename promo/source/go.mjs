@@ -10,7 +10,7 @@ const info = p => p.evaluate(() => ({ t: document.querySelector('#mm-title')?.te
 if (which === 'mission') await session(async p => {
   await p.evaluate(() => window.__vc.start());
   await advance(p, 0.5);
-  await vrecord(p, 'start', 4.2, [[1.9, () => p.click('#start-explore')], [2.6, () => p.click('#btn-mission')]]);
+  await vrecord(p, 'start', 4.2, [[2.6, () => p.click('#btn-mission')]]);
   // 카메라/인식 준비 대기 (녹화 안 함)
   for (let i = 0; i < 20; i++) { await advance(p, 0.2); const x = await info(p); console.log('wait', JSON.stringify(x)); if (x.t) break; }
   // 미션 3개 + 결과까지 이어서 녹화 (구간별 파일)

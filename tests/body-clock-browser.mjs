@@ -147,13 +147,14 @@ try {
   const activities = page.locator('.start-activities a');
   const clockActivity = page.locator('a[href="./body-clock.html"]');
   const steps = page.locator('.avatar-steps button');
-  assert.deepEqual(await steps.locator('strong').allTextContents(), ['아바타 업로드', 'AI 실사화', '모션 인식']);
+  assert.deepEqual(await steps.locator('strong').allTextContents(), ['아바타 업로드', 'AI 실사화', '모션 인식', '수학퀴즈', '모션퀴즈']);
   assert.deepEqual(await activities.allTextContents(), ['모둠 영상 만들기', '다양한 움직임', '몸으로 시계 나타내기']);
   assert.equal(await page.locator('#btn-saved-avatars').isVisible(), true);
   assert.equal(await page.locator('#avatar-privacy').isVisible(), true);
   assert.equal(await page.locator('#screen-start input:not([type=file])').count(), 0);
   assert.equal(await clockActivity.isVisible(), false);
-  assert.equal(await page.locator('#btn-mission').isVisible(), false);
+  assert.equal(await page.locator('#btn-quiz').isVisible(), true);
+  assert.equal(await page.locator('#btn-mission').isVisible(), true);
   await page.locator('#start-explore').click();
   assert.equal(await clockActivity.isVisible(), true);
   assert.equal(await page.locator('#btn-pe').isVisible(), true);

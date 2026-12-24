@@ -43,18 +43,25 @@ try {
   await page.goto(origin + '/index.html');
   await page.waitForFunction(() => !document.querySelector('#btn-upload').matches(':disabled'));
   const quiz = page.locator('#btn-quiz');
-  assert.equal(await quiz.count(), 1);
-  assert.ok(await quiz.isVisible() && await quiz.isEnabled(), 'quiz must be usable without opening other experiences');
-  assert.equal(await page.locator('#btn-mission').isVisible(), false);
+  const motionQuiz = page.locator('#btn-mission');
+  const steps = page.locator('.avatar-steps > .avatar-step');
+  assert.deepEqual(await steps.evaluateAll(nodes => nodes.map(node => node.id)),
+    ['btn-upload', 'btn-realify', 'btn-done', 'btn-quiz', 'btn-mission']);
+  assert.deepEqual(await steps.locator('.step-number').allTextContents(), ['01', '02', '03', '04', '05']);
+  assert.deepEqual(await steps.locator('strong').allTextContents(), ['아바타 업로드', 'AI 실사화', '모션 인식', '수학퀴즈', '모션퀴즈']);
+  for (const control of [quiz, motionQuiz]) {
+    assert.equal(await control.count(), 1);
+    assert.ok(await control.isVisible() && await control.isEnabled(), 'quiz must be usable without opening other experiences');
+  }
 
   for (const [width, height] of [[320, 568], [390, 844], [768, 1024], [1366, 768]]) {
     await page.setViewportSize({ width, height });
-    const boxes = await page.locator('.start-brand, .start-header a, .start-header #btn-quiz')
+    const boxes = await steps
       .evaluateAll(nodes => nodes.map(node => ({ ...node.getBoundingClientRect().toJSON(), id: node.id })));
-    assert.equal(boxes.length, 3);
     for (const [i, a] of boxes.entries()) {
-      assert.ok(a.left >= 0 && a.right <= width && a.top >= 0 && a.bottom <= height, 'header bounds at ' + width);
-      if (a.id === 'btn-quiz') assert.ok(a.height >= 42, 'quiz touch target at ' + width);
+      assert.ok(a.left >= 0 && a.right <= width && a.top >= 0, 'step bounds at ' + width);
+      if (width >= 390) assert.ok(a.bottom <= height, a.id + ' outside initial viewport at ' + width);
+      assert.ok(a.height >= 42, a.id + ' touch target at ' + width);
       for (const b of boxes.slice(i + 1)) {
         assert.ok(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top,
           'home controls overlap at ' + width);
@@ -66,8 +73,16 @@ try {
   }
 
   await page.click('#start-explore');
-  await page.locator('#btn-mission').waitFor();
+  await page.locator('#btn-pe').waitFor();
   await page.click('#start-explore');
+
+  // Enter the motion quiz directly, then skip the one mission and return home.
+  await page.evaluate(() => localStorage.setItem('fas_mission_settings_v1', JSON.stringify({ totalMissions: 1, passCount: 1 })));
+  await motionQuiz.click();
+  await page.locator('body.mission-on #mm-title').waitFor();
+  await page.keyboard.press('n');
+  await page.click('#mm-result-next');
+  await page.locator('#screen-start.active').waitFor();
   await quiz.click();
   await page.locator('#qz-level').waitFor();
   assert.deepEqual(await page.locator('.qz-level-grade').allTextContents(), ['초등 1~2학년', '초등 3~6학년', '중학생']);

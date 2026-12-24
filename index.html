@@ -6,7 +6,7 @@
 <title>모션 AI 스튜디오 · MOAKIT</title>
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<link rel="stylesheet" href="css/style.css?v=math1">
+<link rel="stylesheet" href="css/style.css?v=menu5">
 <link rel="stylesheet" href="css/realify.css?v=expo1">
 <link rel="stylesheet" href="css/pe.css?v=clock1">
 <link rel="stylesheet" href="css/pe-relay.css">
@@ -29,10 +29,6 @@
 <section id="screen-start" class="screen active">
   <header class="start-header">
     <span class="start-brand">MOAKIT</span>
-    <button type="button" id="btn-quiz" data-avatar-actions disabled>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6M6 3v6M15 6h6M3.5 15.5l5 5m0-5-5 5M15 16h6m-6 4h6"/></svg>
-      수학 퀴즈
-    </button>
     <a href="./teacher-settings.html">교사용 설정</a>
   </header>
   <div class="start-inner">
@@ -44,7 +40,7 @@
       <span>올린 원본과 실사화 결과는 이 사이트에 접속한 누구나 볼 수 있어요.</span>
     </aside>
     <p class="start-load-status" role="status">아바타를 준비하고 있어요.</p>
-    <fieldset class="avatar-steps" data-step="1" aria-label="아바타 만들기와 모션 인식" data-avatar-actions disabled>
+    <fieldset class="avatar-steps" data-step="1" aria-label="아바타 만들기와 모션 체험" data-avatar-actions disabled>
       <button type="button" id="btn-upload" class="avatar-step" aria-describedby="avatar-privacy">
         <span class="step-number">01</span>
         <span class="step-copy"><strong>아바타 업로드</strong><span id="selected-avatar-status" role="status">정면을 보고 선 전신 그림을 올려요.</span></span>
@@ -60,6 +56,16 @@
         <span class="step-number">03</span>
         <span class="step-copy"><strong>모션 인식</strong><span>카메라 앞에서 움직이면 아바타가 따라 해요.</span></span>
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2.3"/><path d="M3 8l9 3 9-3M12 11v4m-5 6 5-6 5 6"/></svg>
+      </button>
+      <button type="button" id="btn-quiz" class="avatar-step quiz-step">
+        <span class="step-number">04</span>
+        <span class="step-copy"><strong>수학퀴즈</strong></span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6M6 3v6M15 6h6M3.5 15.5l5 5m0-5-5 5M15 16h6m-6 4h6"/></svg>
+      </button>
+      <button type="button" id="btn-mission" class="avatar-step quiz-step">
+        <span class="step-number">05</span>
+        <span class="step-copy"><strong>모션퀴즈</strong></span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="13" cy="4" r="2.2"/><path d="m3 11 4-3 5 2 5-1 3-5M12 10l-2 5 5 2 2 5m-7-7-4 6-4-2"/></svg>
       </button>
     </fieldset>
 
@@ -78,7 +84,6 @@
             <a href="./body-clock.html">몸으로 시계 나타내기</a>
           </nav>
           <fieldset class="start-menu-grid" data-avatar-actions disabled>
-            <button type="button" id="btn-mission">포즈 미션</button>
             <button type="button" id="btn-pe">체육 동작 배우기</button>
             <button type="button" id="btn-upload-direct" aria-describedby="avatar-privacy">기존 이미지 바로 불러오기</button>
             <button type="button" id="btn-preview">자동 동작 미리보기</button>
@@ -234,7 +239,7 @@
   </form>
 </dialog>
 
-<script type="module" src="js/main.js?v=math1"></script>
+<script type="module" src="js/main.js?v=menu5"></script>
 </body>
 </html>
 

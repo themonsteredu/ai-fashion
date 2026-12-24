@@ -213,6 +213,8 @@ try {
   const fallback = await device({ webgl: false });
   assert.ok(await fallback.locator('#btn-upload').isEnabled());
   assert.ok(await fallback.locator('#btn-done').isDisabled());
+  assert.ok(await fallback.locator('#btn-quiz').isDisabled());
+  assert.ok(await fallback.locator('#btn-mission').isDisabled());
   assert.equal(await fallback.locator('#avatar-room-code').isVisible(), false);
   await fallback.click('#btn-saved-avatars');
   await fallback.locator('#avatar-library[open] .saved-avatar').nth(2).waitFor();

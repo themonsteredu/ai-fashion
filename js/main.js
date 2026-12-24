@@ -68,6 +68,8 @@ async function boot() {
     $('#stage').replaceChildren(still);
     bindUI();
     $('#btn-done').disabled = true;
+    $('#btn-quiz').disabled = true;
+    $('#btn-mission').disabled = true;
     $('#btn-done .step-copy > span').textContent = '3D 그래픽이 켜진 기기에서 모두의 아바타를 열어 주세요.';
     $('.avatar-steps').disabled = false;
     $('#btn-saved-avatars').disabled = false;
@@ -566,12 +568,12 @@ function bindUI() {
     queueMicrotask(() => MissionUI.openOperator());
   }
   $('#btn-realify').addEventListener('click', () => { if (selectedImage) void convertAvatar(selectedImage); });
-  $('#btn-done').addEventListener('click', () => stagedImage ? chooseSavedAvatar(stagedImage, 'imported') : goMotion('free'));
+  for (const [selector, mode] of [['#btn-done', 'free'], ['#btn-quiz', 'quiz'], ['#btn-mission', 'mission']]) {
+    $(selector).addEventListener('click', () => stagedImage ? chooseSavedAvatar(stagedImage, 'imported', mode) : goMotion(mode));
+  }
   $('#btn-preview').addEventListener('click', () => stagedImage ? chooseSavedAvatar(stagedImage, 'imported', 'preview') : goPreview());
   $('#btn-preview-from-motion').addEventListener('click', goPreview);
   $('#btn-preview-camera').addEventListener('click', () => goMotion('free'));
-  $('#btn-mission').addEventListener('click', () => goMotion('mission'));
-  $('#btn-quiz').addEventListener('click', () => stagedImage ? chooseSavedAvatar(stagedImage, 'imported', 'quiz') : goMotion('quiz'));
   $('#btn-pe').addEventListener('click', () => goMotion('relay'));
   $('#btn-home-3').addEventListener('click', goStart);
 
