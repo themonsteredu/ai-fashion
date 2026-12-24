@@ -22,7 +22,7 @@ function insidePoly(p, poly) {
 }
 
 // ── 4. 메시 + 가중치 (투명한 틈을 건너뛰지 않는 "그림 안쪽 거리"로 뼈를 정한다) ──
-export function buildMesh(prep, bones) {
+export function buildMesh(prep, bones, fitSleeves = true) {
   const { w, h } = prep;
   const cell = h / GRID_ROWS;
   const cols = Math.ceil(w / cell), rows = GRID_ROWS;
@@ -303,6 +303,74 @@ export function buildMesh(prep, bones) {
       owners[k] = sd > 0 ? ai : spineBone;
     }
   }
+  // A narrow transparent channel can be smaller than a grid cell. In that
+  // case the broad torso polygon can pin isolated pieces of sleeve to the
+  // chest. Follow the actual image between the torso and each hanging arm.
+  const seamX = new Map();
+  function alignSleeve(side, cut) {
+    const upper = bones[cut.arm], fore = index.get(side + 'lowerArm');
+    if (fore == null || upper.tail[1] <= upper.head[1]) return;
+    const dir = side === 'L' ? 1 : -1;
+    const mid = Math.round(bones[spineBone].head[0]);
+    const opaque = (x, y) => alpha[(y * w + x) * 4 + 3] > 16;
+    const gapAt = y => {
+      const arm = y < upper.tail[1] ? upper : bones[fore];
+      const dy = arm.tail[1] - arm.head[1];
+      if (dy <= 0 || y < 0 || y >= h || !opaque(mid, y)) return null;
+      const end = Math.round(lerp2(arm.head, arm.tail, (y - arm.head[1]) / dy)[0]);
+      if (!Number.isFinite(end) || end < 0 || end >= w || (end - mid) * dir <= 0 || !opaque(end, y)) return null;
+      let run = 0, width = 1, x;
+      for (let i = mid; i !== end; i += dir) {
+        run = opaque(i, y) ? 0 : run + 1;
+        if (run > width) { width = run; x = i + .5 - dir * (run - 1) / 2; }
+      }
+      return x == null ? null : { x, width };
+    };
+    // Require a sustained opening before overriding the ordinary shoulder cut.
+    const first = Math.ceil(upper.head[1] + cell * 2);
+    let tip;
+    for (let y = first; y < upper.tail[1]; y++) {
+      const g = gapAt(y);
+      if (!g || Math.abs(g.x - cut.a[0]) > cell * 3) continue;
+      const below = gapAt(y + Math.ceil(cell));
+      if (below && Math.abs(below.x - g.x) < cell) { tip = { x: g.x, y }; break; }
+    }
+    if (!tip || tip.y - first < cell || tip.y > cut.a[1] + cell * 2) return;
+    const start = Math.ceil((cut.s[1] + cut.c[1] * cut.share) / cell);
+    // Keep a single column along the split until the gap spans two cells.
+    const column = Math.round((tip.x + upper.head[0]) / (2 * cell));
+    if (column < 3 || column > cols - 3) return;
+    for (let cy = start; cy < rows && cy * cell < bones[fore].tail[1]; cy++) {
+      const y = cy * cell;
+      const gap = y >= tip.y ? gapAt(Math.floor(y)) : null;
+      if (!gap && y > tip.y + cell) break;
+      const x = gap ? gap.x : tip.x;
+      const wide = gap && gap.width > cell * 2;
+      const col = wide ? Math.round(x / cell) : column;
+      // Move geometry and UVs together. Both copies of the split use the
+      // same source boundary, so the neutral image is unchanged.
+      const edge = y < tip.y
+        ? lerp2(upper.head, [tip.x, tip.y], (y - upper.head[1]) / (tip.y - upper.head[1]))[0] : x;
+      const blend = smooth((y - start * cell) / Math.max(cell, tip.y - start * cell));
+      const shift = wide ? 0 : blend * Math.max(-cell * 1.4, Math.min(cell * 1.4, edge - col * cell));
+      if (shift) {
+        for (let dx = -2; dx <= 2; dx++) {
+          seamX.set(cy * (cols + 1) + col + dx, (col + dx) * cell + shift * (1 - Math.abs(dx) / 3));
+        }
+      }
+      for (let cx = 0; cx < cols; cx++) {
+        const k = cy * cols + cx;
+        if ((cx * cell - mid) * dir <= 0 || !solid(cx, cy)) continue;
+        if (owners[k] !== spineBone && owners[k] !== cut.arm && owners[k] !== fore) continue;
+        owners[k] = (cx + .5 - col) * dir > 0
+          ? (dist[fore][k] < dist[cut.arm][k] ? fore : cut.arm) : spineBone;
+      }
+    }
+  }
+  if (fitSleeves && !prep.cardLike) {
+    for (const cut of cuts.values()) alignSleeve(bones[cut.arm].name[0], cut);
+  }
+
   const cutOf = (i, j) => (i === spineBone ? cuts.get(j) : j === spineBone ? cuts.get(i) : undefined);
   // 겨드랑이 선 기준 좌표: out = 이어 붙인 부분(어깨 끝~관절 조금 아래)에서 벗어난 길이, sd = 선에서 팔 쪽 거리
   const cutCoords = (cut, px, py) => {
@@ -381,7 +449,7 @@ export function buildMesh(prep, bones) {
   const vIndex = new Map();
   const pos = [], uv = [], skinIdx = [], skinW = [];
   const vertexOf = (vx, vy, owner) => {
-    const px = Math.min(w, vx * cell), py = Math.min(h, vy * cell);
+    const px = seamX.get(vy * (cols + 1) + vx) ?? Math.min(w, vx * cell), py = Math.min(h, vy * cell);
     const atPelvis = pelvis && trunk.test(bones[owner].name) && py >= pelvisTop && py <= pelvisBottom;
     const atWaist = upperOnly && waistParts.test(bones[owner].name) && Math.abs(py - waistY) <= waistSpan;
     // 이 꼭짓점을 둘러싼 칸들의 주인 뼈 중, 관절 영역 안에서 부모-자식으로 이어진 것끼리 한 무리 → 같은 정점
