@@ -139,6 +139,32 @@ export function buildMesh(prep, bones) {
     if (t) armTouch++;
   }
 
+  // The coarse grid can bridge a narrow gap or the edge of an accessory.
+  // Verify both forearms against the original alpha before locking the arms.
+  if (armTouch > 2 && !prep.cardLike) {
+    const spine = bones.find(b => b.name === 'spine');
+    const separated = side => {
+      const arm = bones.find(b => b.name === side + 'lowerArm');
+      if (!arm || !spine || arm.tail[1] <= arm.head[1]) return false;
+      const dir = side === 'L' ? 1 : -1;
+      const opaque = (x, y) => alpha[(y * w + x) * 4 + 3] > 16;
+      let gaps = 0;
+      for (let i = 1; i <= 10; i++) {
+        const [x, y] = lerp2(arm.head, arm.tail, i / 10).map(Math.round);
+        const mid = Math.round(spine.head[0]);
+        if (x < 0 || x >= w || y < 0 || y >= h || (x - mid) * dir <= 0 ||
+            !opaque(x, y) || !opaque(mid, y)) continue;
+        let run = 0;
+        for (let xx = x; xx !== mid; xx -= dir) {
+          run = opaque(xx, y) ? 0 : run + 1;
+          if (run >= Math.max(2, Math.round(cell / 3))) { gaps++; break; }
+        }
+      }
+      return gaps >= 8;
+    };
+    if (separated('L') && separated('R')) armTouch = 0;
+  }
+
   // 칸의 주인 뼈 (그림 안쪽 거리로 닿지 않는 떨어진 조각은 가장 가까운 뼈 선분)
   const owners = Array.from({length: N}, (_,k) => {
     if (nearestOfCell[k] >= 0) return nearestOfCell[k];

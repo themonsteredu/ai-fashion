@@ -658,12 +658,26 @@ export function update(dt, live) {
 
   if (A.mode === 'standee') {
     const root = A.byName.root;
-    let lean = 0;
+    let lean = 0, lift = 0;
     if (live) {
       // 몸통 기울기만큼 그림 전체를 발 기준으로 기울임
       const r = vrmDir(vrm, ['hips', 'neck']);
       if (r) lean = THREE.MathUtils.clamp(wrapAngle(r.angle - Math.PI / 2), -0.45, 0.45) * 0.8;
+      // With overlapping sleeves the picture has only one bone. Let a raised
+      // hand tilt and lift it even when the hips are outside the camera.
+      if (A.armsTouching) {
+        const raised = side => {
+          const shoulder = vrmPoint(vrm, side + 'UpperArm');
+          const hand = vrmPoint(vrm, side + 'Hand');
+          if (!shoulder || !hand) return 0;
+          return THREE.MathUtils.smoothstep((hand.y - shoulder.y) / A.worldH, -0.27, 0.16);
+        };
+        const left = raised('left'), right = raised('right');
+        lean += (right - left) * 0.18;
+        lift = (left + right) * A.worldH * 0.055;
+      }
     }
+    A.root.y += (lift - A.root.y) * k;
     A.smooth.root = (A.smooth.root || 0) + (lean - (A.smooth.root || 0)) * k;
     root.rotation.z = A.smooth.root;
   } else {
@@ -736,6 +750,7 @@ export function update(dt, live) {
   rootBone.position.copy(rootBone.userData.restWorld);
   rootBone.position.x += A.root.x;
   if (A.mode === 'standee') {
+    rootBone.position.y += A.root.y;
     rootBone.scale.y = A.squash;                  // 발 기준으로 그림 전체를 납작하게
   } else {
     // 앉으면 엉덩이를 내리고 다리를 그만큼 세로로 줄여, 발은 바닥에 붙어 있게

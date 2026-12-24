@@ -293,3 +293,17 @@ test('a wide A-line skirt does not tear when the upper body leans',()=>{
   assert(max<cell*.5,`Skirt copies of one point drifted ${max.toFixed(1)}px apart at lean ${lean}`);
  }
 });
+
+test('narrow gaps on both forearms keep the arms live, real contact remains protected', () => {
+  const { prep, bones } = fixture();
+  const pixels = prep.canvas.getContext().getImageData().data;
+  for (const x0 of [192, 400]) {
+    for (let y = 260; y < 646; y++) {
+      for (let x = x0; x < x0 + 8; x++) pixels[(y * prep.w + x) * 4 + 3] = 9;
+    }
+    const { armTouch } = buildMesh(prep, bones);
+    if (x0 === 192) assert.ok(armTouch > 2);
+    else assert.equal(armTouch, 0);
+  }
+  assert.ok(buildMesh({ ...prep, cardLike: true }, bones).armTouch > 2);
+});
