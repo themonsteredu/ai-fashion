@@ -346,7 +346,10 @@ async function goMotion(mode) {
   cameraErrorName = '';
   updateGuide();
   try {
-    await Motion.startCamera($('#cam'), { allowUpperBody: mode === 'free' || mode === 'quiz' || mode === 'mission' });
+    await Motion.startCamera($('#cam'), {
+      allowUpperBody: mode === 'free' || mode === 'quiz' || mode === 'mission',
+      closeUp: mode === 'free',
+    });
     // 흐릿한 배경 채움용 영상: 같은 스트림 공유 (전신이 다 보이도록 앞 영상은 contain)
     syncCameraBackground();
   } catch (e) {
