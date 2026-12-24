@@ -1,7 +1,7 @@
 // 수학 퀴즈 UI: 단계 선택 → 손 드는 법 안내 → (연습 문제) → 문제 → 결과
 // 판정: 정답이 있는 쪽 손을 어깨 위로 들고 잠깐 유지하면 그 답을 고른 것으로 본다.
 // 화면은 거울 모드라 학생의 왼손 = 화면 왼쪽 답, 오른손 = 화면 오른쪽 답.
-import * as Quiz from './mathquiz.js';
+import * as Quiz from './mathquiz.js?v=math1';
 import { demoFor } from './missionvisuals.js';
 
 const HOWTO_MS = 4000;   // 손 드는 법 안내 (사람이 보이면 그때부터)

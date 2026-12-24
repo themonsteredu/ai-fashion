@@ -6,7 +6,7 @@
 <title>모션 AI 스튜디오 · MOAKIT</title>
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<link rel="stylesheet" href="css/style.css?v=expo2">
+<link rel="stylesheet" href="css/style.css?v=math1">
 <link rel="stylesheet" href="css/realify.css?v=expo1">
 <link rel="stylesheet" href="css/pe.css?v=clock1">
 <link rel="stylesheet" href="css/pe-relay.css">
@@ -29,6 +29,10 @@
 <section id="screen-start" class="screen active">
   <header class="start-header">
     <span class="start-brand">MOAKIT</span>
+    <button type="button" id="btn-quiz" data-avatar-actions disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6M6 3v6M15 6h6M3.5 15.5l5 5m0-5-5 5M15 16h6m-6 4h6"/></svg>
+      수학 퀴즈
+    </button>
     <a href="./teacher-settings.html">교사용 설정</a>
   </header>
   <div class="start-inner">
@@ -75,7 +79,6 @@
           </nav>
           <fieldset class="start-menu-grid" data-avatar-actions disabled>
             <button type="button" id="btn-mission">포즈 미션</button>
-            <button type="button" id="btn-quiz">수학 퀴즈</button>
             <button type="button" id="btn-pe">체육 동작 배우기</button>
             <button type="button" id="btn-upload-direct" aria-describedby="avatar-privacy">기존 이미지 바로 불러오기</button>
             <button type="button" id="btn-preview">자동 동작 미리보기</button>
@@ -231,7 +234,7 @@
   </form>
 </dialog>
 
-<script type="module" src="js/main.js?v=expo2"></script>
+<script type="module" src="js/main.js?v=math1"></script>
 </body>
 </html>
 
