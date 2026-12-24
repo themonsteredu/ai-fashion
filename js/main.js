@@ -342,7 +342,7 @@ async function goMotion(mode) {
   cameraErrorName = '';
   updateGuide();
   try {
-    await Motion.startCamera($('#cam'));
+    await Motion.startCamera($('#cam'), { allowUpperBody: mode === 'free' || mode === 'quiz' || mode === 'mission' });
     // 흐릿한 배경 채움용 영상: 같은 스트림 공유 (전신이 다 보이도록 앞 영상은 contain)
     syncCameraBackground();
   } catch (e) {
@@ -520,14 +520,7 @@ function updateGuide() {
   }
   const status = Motion.getStatus();
   if (status === 'ok') {
-    // 전신(발목)이 안 보이면 뒤로 물러나도록 부드럽게 안내
-    const snap = Motion.getPoseSnapshot();
-    if (snap && snap.present && !snap.fullBody) {
-      message.textContent = '전신이 다 보이게 두세 걸음 뒤로 서 보세요';
-      guide.classList.remove('hidden');
-    } else {
-      guide.classList.add('hidden');
-    }
+    guide.classList.add('hidden');
     resetIdleTimer(); // 사람이 움직이는 동안은 초기화하지 않음
   } else if (status === 'calibrating') {
     message.textContent = `그대로 편하게 서 주세요… ${Math.round(Motion.getCalibProgress() * 100)}%`;

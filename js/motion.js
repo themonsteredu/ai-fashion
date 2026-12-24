@@ -72,6 +72,8 @@ const LEG_LANDMARKS = {
   left: { hip: LM.R_HIP, knee: LM.R_KNEE, ankle: LM.R_ANK, heel: 30, toe: 32 },
 };
 const SPATIAL_LEG_FILTERS = {};
+const SHOULDERS = [LM.L_SH, LM.R_SH];
+const LOWER_JOINTS = [LM.L_KNEE, LM.R_KNEE, LM.L_ANK, LM.R_ANK];
 const POSE_INDICES = Object.values(LM);
 const SPATIAL_INDICES = [...POSE_INDICES];
 for (const { knee, ankle, heel, toe } of Object.values(LEG_LANDMARKS)) {
@@ -132,6 +134,9 @@ function makeHandFilters() {
 let calib = null;              // {scale, floorY, user:{...}, avatar:{...}}
 let calibStartMs = 0;
 let calibAccum = null;
+let allowUpperBody = true;
+let upperOnly = false; // 하체가 없거나, 상체로 시작한 뒤 전신 측정이 끝나기 전
+let shoulderOrigin = false;
 let skeleton = null;           // 아바타 골격 치수 (setAvatar에서 계산)
 let vrmVersion = '?';
 let spatialRig = false;
@@ -151,10 +156,10 @@ function isTracking() { return tracked; }
 // 판정·아바타 구동 좌표와 분리해 원본 인식 파이프라인에는 영향을 주지 않는다.
 function getPoseOverlay() {
   if (!tracked || !poseImg) return null;
-  return poseImg.map((p) => ({
+  return poseImg.map((p, idx) => p && ({
     x: p.x,
     y: p.y,
-    visibility: p.visibility ?? 1,
+    visibility: upperOnly && !latestPose.has(idx) ? 0 : p.visibility ?? 1,
   }));
 }
 
@@ -165,7 +170,7 @@ function getPoseSnapshot() {
   if (!tracked || !latestPose || !latestVis) {
     return { present: false, calibrated: !!calib, frameId: frameCount };
   }
-  const need = [LM.L_SH, LM.R_SH, LM.L_HIP, LM.R_HIP];
+  const need = upperOnly ? SHOULDERS : [LM.L_SH, LM.R_SH, LM.L_HIP, LM.R_HIP];
   for (const i of need) if (!latestPose.get(i)) return { present: false, calibrated: !!calib, frameId: frameCount };
 
   const lsh = latestPose.get(LM.L_SH), rsh = latestPose.get(LM.R_SH);
@@ -181,7 +186,7 @@ function getPoseSnapshot() {
   return {
     present: true,
     frameId: frameCount,
-    calibrated: !!calib,
+    calibrated: upperOnly || !!calib,
     shoulderW,
     pts, vis,
     fullBody,
@@ -198,11 +203,11 @@ function getPoseSnapshot() {
 function getStatus() {
   if (!stream && !externalActive) return 'idle';
   if (!tracked) return 'noperson';
-  if (!calib) return 'calibrating';
+  if (!calib && !upperOnly) return 'calibrating';
   return 'ok';
 }
 function getCalibProgress() {
-  if (calib) return 1;
+  if (calib || upperOnly) return 1;
   if (!calibStartMs) return 0;
   // 시간과 표본 수 중 덜 채워진 쪽 기준으로 표시 (100%인데 안 끝나는 현상 방지)
   const byTime = (performance.now() - calibStartMs) / CALIB_DURATION_MS;
@@ -212,6 +217,7 @@ function getCalibProgress() {
 
 function getHeadHint() {
   if (!tracked || !poseImg || !video) return null;
+  if (!poseImg[LM.L_EYE] || !poseImg[LM.R_EYE]) return null;
   const aspect = (video.videoWidth || 640) / (video.videoHeight || 480);
   const dx = (poseImg[LM.L_EYE].x - poseImg[LM.R_EYE].x) * aspect;
   const dy = poseImg[LM.L_EYE].y - poseImg[LM.R_EYE].y;
@@ -244,6 +250,7 @@ function resetForNextStudent() {
 }
 
 function resetTracking() {
+  upperOnly = shoulderOrigin = false;
   calib = null;
   calibStartMs = 0;
   calibAccum = null;
@@ -310,7 +317,8 @@ async function initTrackers(onStatus, { face: enableFace = true } = {}) {
 }
 let delegateMode = '-';
 
-async function startCamera(videoEl) {
+async function startCamera(videoEl, options = {}) {
+  allowUpperBody = options.allowUpperBody ?? true;
   video = videoEl;
   // 세로 화각을 넓게(4:3) 요청 → 16:9보다 위·아래가 더 잡혀 전신이 잘 들어옴.
   // 4:3을 지원 안 하는 웹캠이면 기본값으로 폴백.
@@ -456,7 +464,27 @@ function detect(now) {
   inferMs = performance.now() - t0;
 }
 
+// 화면 밖에도 높은 신뢰도의 추정 좌표가 남을 수 있다.
+function inFrame(world, idx) {
+  const point = world[idx], image = poseImg[idx];
+  return point && image && isFiniteVec(point) &&
+    image.x >= 0 && image.x <= 1 && image.y >= 0 && image.y <= 1 &&
+    Math.min(point.visibility ?? 1, image.visibility ?? 1) >= VIS_SOFT;
+}
+
 function ingestPose(world, dt, now) {
+  const partialAllowed = allowUpperBody && !spatialRig;
+  const croppedHips = partialAllowed && !(inFrame(world, LM.L_HIP) && inFrame(world, LM.R_HIP));
+  const cropped = croppedHips || (partialAllowed && (
+    LOWER_JOINTS.some(i => !world[i] || !poseImg[i]) ||
+    (!(inFrame(world, LM.L_KNEE) && inFrame(world, LM.L_ANK)) &&
+     !(inFrame(world, LM.R_KNEE) && inFrame(world, LM.R_ANK)))
+  ));
+  if (shoulderOrigin !== croppedHips) {
+    // 원점이 바뀌는 순간 이전 기준의 관절 위치와 섞이지 않도록 한다.
+    for (const filter of lmFilters.values()) filter.reset();
+    shoulderOrigin = croppedHips;
+  }
   // 좌표 혼합: x·y는 화면 좌표(정확), z는 3D 추정값
   const aspect = (video.videoWidth || 640) / (video.videoHeight || 480);
   const shDx = (poseImg[LM.L_SH].x - poseImg[LM.R_SH].x) * aspect;
@@ -468,13 +496,16 @@ function ingestPose(world, dt, now) {
     world[LM.L_SH].z - world[LM.R_SH].z
   );
   const scale = shImgDist > 0.01 ? shWorldDist / shImgDist : 1;
-  const originX = ((poseImg[LM.L_HIP].x + poseImg[LM.R_HIP].x) / 2) * aspect;
-  const originY = (poseImg[LM.L_HIP].y + poseImg[LM.R_HIP].y) / 2;
+  const left = poseImg[shoulderOrigin ? LM.L_SH : LM.L_HIP];
+  const right = poseImg[shoulderOrigin ? LM.R_SH : LM.R_HIP];
+  const originX = ((left.x + right.x) / 2) * aspect;
+  const originY = (left.y + right.y) / 2;
 
   const raw = new Map();
   const pts = new Map();
   const vis = new Map();
   for (const idx of spatialRig ? SPATIAL_INDICES : POSE_INDICES) {
+    if (cropped && (idx >= (croppedHips ? LM.L_HIP : LM.L_KNEE) || !inFrame(world, idx))) continue;
     const point = world[idx], image = poseImg[idx];
     if (!point || (!spatialRig && !image)) continue;
     const p = conv(spatialRig ? point : {
@@ -508,7 +539,13 @@ function ingestPose(world, dt, now) {
   latestPose = pts;
   latestVis = vis;
 
-  updateCalibration(now);
+  if (cropped) {
+    upperOnly = true;
+  } else {
+    // 처음부터 상체만 보였다면 전신 측정 중에도 팔과 머리를 계속 움직인다.
+    updateCalibration(now);
+    if (calib) upperOnly = false;
+  }
 }
 
 function updateJumpHeight(now) {
@@ -677,9 +714,15 @@ function ingestFace(faceResult) {
   faceValues.smile += (smile - faceValues.smile) * SMOOTH_FACE * 0.7;
 }
 
-function dist2(a, b) { const dx = a.x - b.x, dy = a.y - b.y; return dx * dx + dy * dy; }
+function dist2(a, b) {
+  if (!a || !b) return Infinity;
+  const dx = a.x - b.x, dy = a.y - b.y;
+  return dx * dx + dy * dy;
+}
 function shoulderVisible(world) {
   const l = world[LM.L_SH], r = world[LM.R_SH];
+  if (allowUpperBody && !spatialRig && !(inFrame(world, LM.L_SH) && inFrame(world, LM.R_SH))) return false;
+  if (!l || !r) return false;
   return (l.visibility ?? 1) > 0.5 && (r.visibility ?? 1) > 0.5;
 }
 function clamp01(v) { return Math.min(1, Math.max(0, v)); }
@@ -760,7 +803,8 @@ function applyToVRM(vrm, dt) {
   const now = performance.now();
   dtCur = dt;
 
-  if (tracked && latestPose && calib) {
+  const ready = tracked && latestPose && (calib || upperOnly);
+  if (ready) {
     computeTargets(now, dt);
   } else {
     // 미검출/캘리브레이션 중: 기본 자세로 서서히 복귀
@@ -802,7 +846,7 @@ function applyToVRM(vrm, dt) {
 
   const em = vrm.expressionManager;
   if (em) {
-    const value = tracked && calib ? faceValues : { aa: 0, blinkL: 0, blinkR: 0, smile: 0 };
+    const value = ready ? faceValues : { aa: 0, blinkL: 0, blinkR: 0, smile: 0 };
     safeSet(em, 'aa', value.aa);
     safeSet(em, 'happy', value.smile);
     if (em.expressionMap && em.expressionMap['blinkLeft']) {
@@ -863,8 +907,8 @@ function computeTargets(now, dt) {
   const p = (i) => latestPose.get(i);
   const vis = (i) => latestVis.get(i) || 0;
 
-  // 랜드마크가 하나라도 누락된 프레임은 건너뜀 (undefined 접근으로 루프가 죽는 것 방지)
-  for (const idx of POSE_INDICES) {
+  // 상체만 보일 때 팔과 머리는 각 부위의 신뢰도에 따라 독립적으로 처리한다.
+  for (const idx of upperOnly ? SHOULDERS : POSE_INDICES) {
     if (!latestPose.get(idx)) return;
   }
 
@@ -872,9 +916,9 @@ function computeTargets(now, dt) {
   heartBlendCur = heart.update(p, LM, dt);
 
   // ── 골반 ──
-  const hipAcross = safeNormalize(_v1.copy(p(LM.R_HIP)).sub(p(LM.L_HIP)), X_AXIS);
+  const hipAcross = upperOnly ? X_AXIS : safeNormalize(_v1.copy(p(LM.R_HIP)).sub(p(LM.L_HIP)), X_AXIS);
   _q1.setFromUnitVectors(X_AXIS, hipAcross);
-  const torsoUp = p(LM.L_SH).clone().add(p(LM.R_SH)).sub(p(LM.L_HIP)).sub(p(LM.R_HIP)).normalize();
+  const torsoUp = spatialRig ? p(LM.L_SH).clone().add(p(LM.R_SH)).sub(p(LM.L_HIP)).sub(p(LM.R_HIP)).normalize() : null;
   const qHipsWorld = spatialRig ? (bodyOrientation(hipAcross, torsoUp) || _q1.clone()) : new THREE.Quaternion().copy(IDENTITY).slerp(_q1, HIPS_AMOUNT);
   if (!spatialRig) clampRotation(qHipsWorld, 0.6);
   setTargetSafe('hips', qHipsWorld);
@@ -913,34 +957,6 @@ function computeTargets(now, dt) {
   solveHand('right', armR);
   solveHand('left', armL);
 
-  // ── 다리 + Foot Lock/IK ──
-  solveLegs(qHipsWorld, now, dt);
-
-  // ── 앉기/좌우 이동 ──
-  let crouch = 0;
-  crouch = Math.max(crouch, kneeBend(LM.L_HIP, LM.L_KNEE, LM.L_ANK));
-  crouch = Math.max(crouch, kneeBend(LM.R_HIP, LM.R_KNEE, LM.R_ANK));
-  const hipsH = hipsRest ? hipsRest.y : 0.8;
-  hipsOffsetTarget.y = -crouch * CROUCH_DEPTH * hipsH;
-  if (spatialRig && skeleton) {
-    const legs = Object.values(LEG_LANDMARKS).map(({ hip, knee, ankle }) => ({
-      visible: Math.min(vis(hip), vis(knee), vis(ankle)) >= VIS_SOFT,
-      upper: p(knee).clone().sub(p(hip)), lower: p(ankle).clone().sub(p(knee)),
-    }));
-    const drop=groundedHipDrop(legs,skeleton.upperLegLen,skeleton.lowerLegLen);
-    if(drop!==null)hipsOffsetTarget.y=drop;
-  }
-  if (poseImg) {
-    const hipMidX = (poseImg[LM.L_HIP].x + poseImg[LM.R_HIP].x) / 2;
-    let targetX = THREE.MathUtils.clamp((0.5 - hipMidX) * SIDE_STEP_RANGE, -0.45, 0.45);
-    // 양발이 잠긴 상태에서는 root가 미끄러지듯 움직이지 않도록 제한 (G)
-    if (feet.left.locked && feet.right.locked) {
-      const maxStep = 0.06 * dt / 0.016;
-      targetX = THREE.MathUtils.clamp(targetX, hipsOffsetTarget.x - maxStep, hipsOffsetTarget.x + maxStep);
-    }
-    hipsOffsetTarget.x = targetX;
-  }
-
   // ── 고개 ──
   const headVis = Math.min(vis(LM.L_EAR), vis(LM.R_EAR), vis(LM.L_EYE), vis(LM.R_EYE));
   const headGate = chainGate(chains.head, headVis, now);
@@ -968,6 +984,46 @@ function computeTargets(now, dt) {
   } else {
     applyGated('neck', IDENTITY, headGate);
     applyGated('head', IDENTITY, headGate);
+  }
+
+  if (upperOnly) {
+    // 보이지 않는 다리는 차렷 자세로 부드럽게 복귀하고 이전 발 잠금을 해제한다.
+    for (const name of Object.keys(LEG_BONE_SIDES)) setTargetSafe(name, IDENTITY);
+    hipsOffsetTarget.set(0, 0, 0);
+    for (const foot of Object.values(feet)) {
+      foot.locked = false;
+      foot.prevY = null;
+      foot.vy = 0;
+    }
+    return;
+  }
+
+  // ── 다리 + Foot Lock/IK ──
+  solveLegs(qHipsWorld, now, dt);
+
+  // ── 앉기/좌우 이동 ──
+  let crouch = 0;
+  crouch = Math.max(crouch, kneeBend(LM.L_HIP, LM.L_KNEE, LM.L_ANK));
+  crouch = Math.max(crouch, kneeBend(LM.R_HIP, LM.R_KNEE, LM.R_ANK));
+  const hipsH = hipsRest ? hipsRest.y : 0.8;
+  hipsOffsetTarget.y = -crouch * CROUCH_DEPTH * hipsH;
+  if (spatialRig && skeleton) {
+    const legs = Object.values(LEG_LANDMARKS).map(({ hip, knee, ankle }) => ({
+      visible: Math.min(vis(hip), vis(knee), vis(ankle)) >= VIS_SOFT,
+      upper: p(knee).clone().sub(p(hip)), lower: p(ankle).clone().sub(p(knee)),
+    }));
+    const drop=groundedHipDrop(legs,skeleton.upperLegLen,skeleton.lowerLegLen);
+    if(drop!==null)hipsOffsetTarget.y=drop;
+  }
+  if (poseImg) {
+    const hipMidX = (poseImg[LM.L_HIP].x + poseImg[LM.R_HIP].x) / 2;
+    let targetX = THREE.MathUtils.clamp((0.5 - hipMidX) * SIDE_STEP_RANGE, -0.45, 0.45);
+    // 양발이 잠긴 상태에서는 root가 미끄러지듯 움직이지 않도록 제한 (G)
+    if (feet.left.locked && feet.right.locked) {
+      const maxStep = 0.06 * dt / 0.016;
+      targetX = THREE.MathUtils.clamp(targetX, hipsOffsetTarget.x - maxStep, hipsOffsetTarget.x + maxStep);
+    }
+    hipsOffsetTarget.x = targetX;
   }
 
   function computeArm(side, iSh, iEl, iWr, rest, neutral, parentWorld, chain, now2) {
@@ -1390,7 +1446,8 @@ function feedPose(observation, now, dimensions={width:1280,height:720}) {
   const dt=lastDetectMs?Math.max(.001,Math.min((now-lastDetectMs)/1000,.1)):1/30;lastDetectMs=now;
   const {world,image,hands} = observation || {};
   poseImg=image||null;
-  if(world?.length>=33&&image?.length>=33&&shoulderVisible(world)){
+  const minPoints = allowUpperBody && !spatialRig ? LM.R_SH + 1 : 33;
+  if(world?.length>=minPoints && image?.length>=minPoints && shoulderVisible(world)){
     tracked=true;lastTrackedMs=now;ingestPose(world,dt,now);
   }else{
     tracked=false;
