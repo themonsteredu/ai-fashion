@@ -212,6 +212,7 @@ function startRenderLoop() {
     if (document.hidden) return; // 창이 숨겨져 있으면 인식·렌더링 중지 (성능)
     const dt = Math.min(clock.getDelta(), 0.05);
     const { renderer, scene, camera, vrm } = Avatar.state;
+    let freeCamera = false;
 
     if (current === 'motion' && previewActive) {
       // 카메라나 이미지 생성 API 없이, 현재 아바타에 준비된 시범 동작을 반복 적용한다.
@@ -222,6 +223,7 @@ function startRenderLoop() {
       // 미션 준비 단계면 아바타가 목표 포즈를 시범으로 보여줌, 아니면 웹캠 따라 움직임
       const peOn = PEUI.isActive(), relayOn = RelayUI.isActive();
       const gameOn = MissionUI.isActive() || QuizUI.isActive() || peOn || relayOn;
+      freeCamera = !gameOn;
       const demo = MissionUI.isActive() ? MissionUI.getDemoPose()
         : QuizUI.isActive() ? QuizUI.getDemoPose() : relayOn ? RelayUI.getDemoPose() : peOn ? PEUI.getDemoPose() : null;
       if (demo) Avatar.applyDemoPose(Puppet.isActive() ? Puppet.flattenDemo(demo) : demo, dt, relayOn ? RelayUI.getDemoOpts() : peOn ? PEUI.getDemoOpts() : undefined); // 그림 아바타는 화면 평면 시범
@@ -246,7 +248,7 @@ function startRenderLoop() {
       activity.tick(performance.now());
     }
     if (vrm) vrm.update(dt);
-    Puppet.update(dt, current === 'motion'); // 그림 아바타: 3D 아바타 자세를 그림에 옮김
+    Puppet.update(dt, current === 'motion', freeCamera); // 그림 아바타: 3D 아바타 자세를 그림에 옮김
     renderer.render(scene, camera);
   }
   tick();

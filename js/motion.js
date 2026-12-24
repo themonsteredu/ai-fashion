@@ -45,6 +45,7 @@ const SIDE_STEP_RANGE = 1.0;
 const VIS_FULL = 0.75;         // 이상: 정상 적용
 const VIS_SOFT = 0.5;          // 0.5~0.75: 강한 스무딩 / 미만: 마지막 값 유지
 const CLOSE_ARM_HOLD_MS = 220; // 근접 촬영 중 화면 아래로 내린 팔은 빠르게 놓는다
+const LEG_CONFIRM_FRAMES = 4; // 03에서 책상 아래 다리를 잠깐 잘못 인식해도 서 있는 자세 유지
 const HOLD_TIMEOUT_MS = 1500;  // 이 시간 이상 미검출 → 기본 자세로 서서히 복귀
 const SOFT_BLEND = 0.45;
 
@@ -138,6 +139,7 @@ let calibAccum = null;
 let allowUpperBody = true;
 let upperOnly = false; // 하체가 없거나, 상체로 시작한 뒤 전신 측정이 끝나기 전
 let shoulderOrigin = false;
+let legFrames = 0;
 let skeleton = null;           // 아바타 골격 치수 (setAvatar에서 계산)
 let vrmVersion = '?';
 let spatialRig = false;
@@ -252,6 +254,7 @@ function resetForNextStudent() {
 
 function resetTracking() {
   upperOnly = shoulderOrigin = false;
+  legFrames = 0;
   calib = null;
   calibStartMs = 0;
   calibAccum = null;
@@ -441,6 +444,7 @@ function detect(now) {
     ingestPose(world, dtDetect, now);
   } else {
     tracked = false;
+    legFrames = 0;
     // 잠깐(1초 미만) 놓친 것은 캘리브레이션을 처음부터 다시 하지 않음
     if (!calib && calibStartMs && now - lastTrackedMs > 3000) {
       calibStartMs = 0;
@@ -470,16 +474,33 @@ function detect(now) {
 }
 
 // 화면 밖에도 높은 신뢰도의 추정 좌표가 남을 수 있다.
-function inFrame(world, idx) {
+function inFrame(world, idx, minVis = VIS_SOFT) {
   const point = world[idx], image = poseImg[idx];
   return point && image && isFiniteVec(point) &&
     image.x >= 0 && image.x <= 1 && image.y >= 0 && image.y <= 1 &&
-    Math.min(point.visibility ?? 1, image.visibility ?? 1) >= VIS_SOFT;
+    Math.min(point.visibility ?? 1, image.visibility ?? 1) >= minVis;
+}
+
+// 03 모션 인식에서만 사용. 책상에 가려진 다리는 화면 안에도 추정점이 찍힌다.
+// 양쪽 관절이 보이고 적어도 한 발이 골반 아래에서 몸을 지탱해야 한다.
+function legsReady(world) {
+  const threshold = legFrames >= LEG_CONFIRM_FRAMES ? 0.65 : VIS_FULL;
+  const legs = Object.values(LEG_LANDMARKS);
+  const visible = legs.every(({hip, knee, ankle}) =>
+    inFrame(world, hip, threshold) && inFrame(world, knee, threshold) && inFrame(world, ankle, threshold));
+  const supported = visible && legs.some(({hip, knee, ankle}) => {
+    const h = poseImg[hip], k = poseImg[knee], a = poseImg[ankle];
+    const torso = h.y - poseImg[hip === LM.L_HIP ? LM.L_SH : LM.R_SH].y;
+    return torso > 0 && k.y > h.y && a.y > k.y && a.y - h.y >= torso * 0.75;
+  });
+  legFrames = supported ? Math.min(LEG_CONFIRM_FRAMES, legFrames + 1) : 0;
+  return legFrames >= LEG_CONFIRM_FRAMES;
 }
 
 function ingestPose(world, dt, now) {
   const partialAllowed = allowUpperBody && !spatialRig;
-  const croppedHips = partialAllowed && !(inFrame(world, LM.L_HIP) && inFrame(world, LM.R_HIP));
+  const croppedHips = partialAllowed && (closeUp ? !legsReady(world)
+    : !(inFrame(world, LM.L_HIP) && inFrame(world, LM.R_HIP)));
   const cropped = croppedHips || (partialAllowed && (
     LOWER_JOINTS.some(i => !world[i] || !poseImg[i]) ||
     (!(inFrame(world, LM.L_KNEE) && inFrame(world, LM.L_ANK)) &&
@@ -546,6 +567,10 @@ function ingestPose(world, dt, now) {
 
   if (cropped) {
     upperOnly = true;
+    if (closeUp && !calib) {
+      calibStartMs = 0;
+      calibAccum = null;
+    }
   } else {
     // 처음부터 상체만 보였다면 전신 측정 중에도 팔과 머리를 계속 움직인다.
     updateCalibration(now);
@@ -936,7 +961,7 @@ function computeTargets(now, dt) {
   const across = safeNormalize(_v1.copy(p(LM.R_SH)).sub(p(LM.L_SH)), X_AXIS);
   _q1.setFromUnitVectors(X_AXIS, across);
   const qChestWorld = spatialRig ? (bodyOrientation(across, torsoUp) || _q1.clone()) : new THREE.Quaternion().copy(IDENTITY).slerp(_q1, TORSO_AMOUNT);
-  if (!spatialRig) clampRotation(qChestWorld, 0.8);
+  if (!spatialRig) clampRotation(qChestWorld, closeUp && upperOnly ? 0.35 : 0.8);
   const relTorso = _q2.copy(qHipsWorld).invert().multiply(qChestWorld);
   const spineQ = new THREE.Quaternion().copy(IDENTITY).slerp(relTorso, 0.5);
   setTargetSafe('spine', spineQ);
@@ -1504,6 +1529,7 @@ function feedPose(observation, now, dimensions={width:1280,height:720}) {
     tracked=true;lastTrackedMs=now;ingestPose(world,dt,now);
   }else{
     tracked=false;
+    legFrames=0;
     if(!calib&&calibStartMs&&now-lastTrackedMs>3000){calibStartMs=0;calibAccum=null;}
   }
   updateJumpHeight(now);
