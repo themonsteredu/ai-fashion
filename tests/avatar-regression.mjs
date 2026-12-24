@@ -38,7 +38,6 @@ for(const [width,height] of [[1920,1080],[1366,768],[1024,768],[768,1024],[390,8
  await page.evaluate(()=>{localStorage.setItem('fas_mission_enabled_v1',JSON.stringify({both_up:true,left_up:false,right_up:false}));localStorage.setItem('fas_mission_settings_v1',JSON.stringify({totalMissions:1,passCount:1}));});
  // Deterministic pool (all other definitions explicitly disabled).
  await page.evaluate(async()=>{const {POSE_DEFS}=await import('/js/poses.js');localStorage.setItem('fas_mission_enabled_v1',JSON.stringify(Object.fromEntries(POSE_DEFS.map(p=>[p.id,p.id==='both_up']))));});
- await page.click('#start-explore');
  await page.click('#btn-mission');
  await page.waitForFunction(()=>document.querySelector('#mm-title')?.textContent.includes('양팔'));
  await page.evaluate(async()=>{await Promise.all([300,500,700,900].map(w=>document.fonts.load(`${w} 16px "S-Core Dream"`)));await document.fonts.ready;});

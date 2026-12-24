@@ -88,7 +88,7 @@ button { font-family: inherit; cursor: pointer; border: none; }
   border-bottom: 1px solid rgba(39,61,84,.18);
 }
 .start-brand { font-size: 18px; font-weight: 900; letter-spacing: .06em; color: var(--start-accent); }
-.start-header a, #btn-quiz {
+.start-header a {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -101,22 +101,6 @@ button { font-family: inherit; cursor: pointer; border: none; }
   font-size: 14px;
   font-weight: 700;
   text-decoration: none;
-}
-#btn-quiz {
-  margin-left: auto; gap: 8px; padding-inline: 20px;
-  background: var(--start-accent); border-color: var(--start-accent); color: #fff;
-  font-size: 18px; white-space: nowrap;
-}
-#screen-start #btn-quiz svg { width: 22px; height: 22px; stroke-width: 2.2; }
-#btn-quiz:is(:hover, :active):enabled { background: #173f9f; }
-@media (max-width: 440px) {
-  .start-header { gap: 8px; }
-  .start-header a, #btn-quiz { padding-inline: 10px; }
-  #btn-quiz { gap: 5px; font-size: 16px; }
-}
-@media (max-width: 355px) {
-  #screen-start #btn-quiz svg { display: none; }
-  .start-brand { font-size: 15px; }
 }
 .start-inner {
   width: min(550px, calc(55vw - var(--start-margin)));
@@ -144,7 +128,8 @@ button { font-family: inherit; cursor: pointer; border: none; }
 .start-load-status { margin: 0 0 10px; color: var(--start-accent); font-weight: 700; }
 
 .avatar-steps, .start-menu-grid { min-width: 0; margin: 0; padding: 0; border: 0; }
-.avatar-steps { display: grid; gap: 10px; }
+.avatar-steps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.avatar-step:not(.quiz-step) { grid-column: 1 / -1; }
 .avatar-step {
   --step-accent: var(--start-accent);
   --step-note: #485b70;
@@ -158,6 +143,8 @@ button { font-family: inherit; cursor: pointer; border: none; }
 .step-copy strong { font-size: clamp(19px, 1.65vw, 24px); line-height: 1.32; letter-spacing: -.04em; }
 .step-copy > span { font-size: 14px; line-height: 1.48; color: var(--step-note); }
 .avatar-step svg { color: var(--step-accent); }
+.quiz-step { min-height: clamp(52px, 8vh, 76px); }
+.quiz-step strong { white-space: nowrap; }
 #selected-avatar-preview { width: 44px; height: 52px; object-fit: contain; background: #f4f6f8; border-radius: 6px; }
 #selected-avatar-preview:not([hidden]) + svg { display: none; }
 .avatar-steps[data-step="1"] #btn-upload,
@@ -202,30 +189,28 @@ button { font-family: inherit; cursor: pointer; border: none; }
   font: inherit; font-size: 15px; text-align: left; text-decoration: none; word-break: keep-all;
 }
 .start-activities a { color: var(--start-accent); background: #edf3ff; border-color: #b9cdf5; font-weight: 700; }
-.start-activities a:last-child { grid-column: 1 / -1; }
+.start-activities a:last-child, .start-menu-grid button:last-child { grid-column: 1 / -1; }
 .start-menu-grid button.avatar-ready { color: var(--start-accent); border-color: var(--start-accent); }
 @media (hover: hover) {
   #screen-start a:hover, #screen-start button:hover:not(:disabled) { border-color: var(--start-accent); }
   .start-menus summary:hover, #btn-saved-avatars:hover:not(:disabled) { color: var(--start-accent); }
   .avatar-step:hover:not(:disabled) { box-shadow: 0 3px 12px rgba(32,63,112,.10); }
 }
-@media (max-height: 690px), (max-width: 960px) {
+@media (max-height: 740px), (max-width: 960px) {
   .start-header { min-height: 56px; }
   .start-inner { min-height: calc(100dvh - 56px); padding-block: 14px; }
   #screen-start h1 { font-size: clamp(30px, 4vw, 40px); }
   #avatar-privacy { margin-block: 13px; }
   .avatar-steps { gap: 8px; }
   .avatar-step { min-height: 70px; padding-block: 10px; }
+  .quiz-step { min-height: 54px; gap: 10px; padding-inline: 12px; }
   .start-menus { margin-top: 10px; }
 }
 @media (max-width: 700px) and (orientation: portrait) {
   /* 시작 화면에서만 아바타의 가로세로 비율을 유지해 상단에 전신을 배치한다. */
-  body { --avatar-intro: clamp(64px, calc(100dvh - 596px), 28dvh); }
+  body { --avatar-intro: clamp(40px, calc(100dvh - 658px), 28dvh); }
   #stage:has(+ #screen-start.active) canvas {
-    /* 짧은 화면에서도 머리가 상단 퀴즈 버튼 아래에 오도록 한다. */
-    --header-offset: max(0px, 56px - var(--avatar-intro) * .25);
-    margin-top: var(--header-offset);
-    height: calc(var(--avatar-intro) + 56px - var(--header-offset)) !important;
+    height: calc(var(--avatar-intro) + 56px) !important;
     width: auto !important;
     margin-inline: auto;
     mask-image: linear-gradient(black 89%, transparent 93%),
@@ -260,12 +245,14 @@ button { font-family: inherit; cursor: pointer; border: none; }
 @media (max-height: 640px) and (orientation: portrait) {
   #screen-start .sub { display: none; }
   .start-inner { padding-block: 6px; }
-  .avatar-step { min-height: 62px; padding-block: 6px; }
+  .avatar-step { min-height: 58px; padding-block: 5px; }
+  .quiz-step { min-height: 46px; }
   #avatar-privacy { margin-block: 8px; }
 }
 @media (max-height: 550px) and (orientation: landscape) {
   .start-inner { min-height: 0; width: min(490px, 62vw); padding-block: 7px; }
   .avatar-step { min-height: 58px; padding-block: 6px; }
+  .quiz-step { min-height: 46px; }
   #screen-start h1 { font-size: clamp(26px, 4vw, 35px); }
   #screen-start .sub { display: none; }
   #avatar-privacy { margin-block: 8px; padding: 6px 10px; gap: 0; }
